@@ -1,0 +1,42 @@
+{
+  "devices": {
+    "STATION_01": {
+      "device_id": "STATION_01",
+      "status": "ONLINE",
+      "last_seen": "2026-11-28T08:00:00Z",
+      "alarm_state": "IDLE",
+      "water_ok": false,
+      "water_filling": false
+    }
+  },
+  "schedules": {
+    "STATION_01": {
+      "sched_01": {
+        "time": "08:00",
+        "label": "Morning Dose",
+        "enabled": true
+      },
+      "sched_02": {
+        "time": "20:00",
+        "label": "Evening Dose",
+        "enabled": true
+      }
+    }
+  },
+  "dose_logs": {
+    "STATION_01": {
+      "log_01": {
+        "date": "2026-11-27",
+        "scheduled_time": "08:00",
+        "actual_timestamp": "2026-11-27T08:01:15Z",
+        "status": "TAKEN_ON_TIME"
+      },
+      "log_02": {
+        "date": "2026-11-27",
+        "scheduled_time": "20:00",
+        "actual_timestamp": "",
+        "status": "MISSED"
+      }
+    }
+  }
+}
