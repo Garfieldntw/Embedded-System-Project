@@ -1,1 +1,2 @@
-web-dashboards/.env
+web-dashboard/.env
+node_modules/
