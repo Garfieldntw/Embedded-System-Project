@@ -1,10 +1,10 @@
 <!DOCTYPE html>
-<html lang="th">
+<html lang="en">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Smart Pill Reminder & Water Station - Dashboard</title>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+Thai:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
@@ -20,21 +20,18 @@
         </div>
       </div>
 
-      <div class="topbar-actions">
-        <div id="statusPill" class="status-pill offline">
-          <span class="dot"></span>
-          <span id="statusText">Connecting…</span>
-        </div>
+      <div id="statusPill" class="status-pill offline">
+        <span class="dot"></span>
+        <span id="statusText">Connecting…</span>
       </div>
     </header>
 
-    <!-- Main Content Grid -->
     <main class="main-grid">
 
-      <!-- LEFT COLUMN: Live Status + Schedules -->
-      <div class="left-col">
+      <!-- LEFT COLUMN -->
+      <div class="col">
 
-        <!-- Card 1: Live Device Status (devices/{id}) -->
+        <!-- Live Device Status (devices/{id}) -->
         <section class="card">
           <div class="card-header">
             <h2>Live Device Status</h2>
@@ -43,35 +40,52 @@
 
           <div class="status-metrics">
             <div>
-              <p class="label-small">Last Seen:</p>
+              <p class="label-small">Last seen</p>
               <p id="lastSeenTime" class="rtc-clock mono">--:--:--</p>
               <p id="lastSeenDate" class="muted-small mono">-</p>
             </div>
 
             <div>
-              <p class="label-small">Water Status:</p>
+              <p class="label-small">Water status</p>
               <div class="water-row">
                 <span class="water-emoji">💧</span>
                 <span id="waterStatusText" class="water-text">-</span>
                 <span id="waterBadgeIcon" class="badge-circle info">?</span>
               </div>
-              <p id="waterFillingText" class="muted-small filling" hidden>กำลังเติมน้ำ…</p>
             </div>
           </div>
 
           <div class="sub-cards">
             <div class="sub-box neutral">
-              <p class="sub-label">Alarm State:</p>
+              <p class="sub-label">Alarm state</p>
               <p id="alarmStateText" class="sub-value">-</p>
             </div>
-            <div class="sub-box teal">
-              <p class="sub-label">Next Schedule:</p>
-              <p id="nextSchedDisplay" class="sub-value mono">-</p>
+            <div class="sub-box neutral">
+              <p class="sub-label">Water refill</p>
+              <p id="waterFillingText" class="sub-value">-</p>
             </div>
           </div>
         </section>
 
-        <!-- Card 2: Pill Schedules (schedules/{id}/{sched_xx}) -->
+        <!-- Next Dose Countdown -->
+        <section id="nextDoseCard" class="card countdown-card">
+          <div class="countdown-band">
+            <span>Next Dose</span>
+            <span id="nextDoseBadge" class="countdown-badge" hidden>Due soon</span>
+          </div>
+          <div class="countdown-body">
+            <div>
+              <p id="nextDoseTime" class="countdown-time mono">--:--</p>
+              <p id="nextDoseLabel" class="muted-small">No upcoming dose</p>
+            </div>
+            <div class="countdown-remaining">
+              <p class="label-small">Time remaining</p>
+              <p id="nextDoseRemaining" class="countdown-value mono">-</p>
+            </div>
+          </div>
+        </section>
+
+        <!-- Pill Schedules (schedules/{id}) -->
         <section class="card schedule-card">
           <div class="schedule-banner">
             <h2>Pill Schedules</h2>
@@ -84,17 +98,17 @@
               <p class="form-section-title">ADD NEW SCHEDULE</p>
 
               <div class="form-row">
-                <label for="timeInput">Time:</label>
+                <label for="timeInput">Time</label>
                 <input type="time" id="timeInput" value="08:00" required class="form-input" />
               </div>
 
               <div class="form-row">
-                <label for="labelInput">Label:</label>
-                <input type="text" id="labelInput" placeholder="เช่น Morning Dose" maxlength="40" required class="form-input" />
+                <label for="labelInput">Label</label>
+                <input type="text" id="labelInput" placeholder="e.g., Morning Dose" maxlength="40" required class="form-input" />
               </div>
 
               <div class="form-row">
-                <span>Enabled:</span>
+                <span>Enabled</span>
                 <label class="switch">
                   <input type="checkbox" id="enabledInput" checked />
                   <span class="slider"></span>
@@ -111,13 +125,57 @@
 
       </div>
 
-      <!-- RIGHT COLUMN: Dose Logs (dose_logs/{id}/{log_xx}) -->
-      <section class="card right-col">
-        <div>
+      <!-- RIGHT COLUMN -->
+      <div class="col">
+
+        <!-- Adherence Overview (calculateAdherenceStats) -->
+        <section class="card">
+          <div class="card-header">
+            <div>
+              <h2>Adherence Overview</h2>
+              <p id="statsSubtitle" class="subtitle">No doses logged yet</p>
+            </div>
+          </div>
+
+          <div class="stat-tiles">
+            <div class="stat-tile">
+              <p class="stat-label">Adherence rate</p>
+              <p id="statRate" class="stat-value">-</p>
+            </div>
+            <div class="stat-tile">
+              <p class="stat-label">Current streak</p>
+              <p id="statStreak" class="stat-value">-</p>
+            </div>
+            <div class="stat-tile">
+              <p class="stat-label">Taken / Missed</p>
+              <p class="stat-value">
+                <span id="statTaken">-</span><span class="stat-sep">/</span><span id="statMissed">-</span>
+              </p>
+            </div>
+          </div>
+
+          <div class="chart-header">
+            <h3>Daily doses</h3>
+            <div class="legend">
+              <span class="legend-item"><span class="legend-swatch taken"></span>Taken on time</span>
+              <span class="legend-item"><span class="legend-swatch missed"></span>Missed</span>
+            </div>
+          </div>
+          <div id="dailyChart" class="chart-wrap">
+            <div id="chartTooltip" class="chart-tooltip" hidden></div>
+          </div>
+        </section>
+
+        <!-- Dose Logs (dose_logs/{id}) -->
+        <section class="card">
           <div class="card-header">
             <div>
               <h2>Dose Logs</h2>
-              <p class="subtitle">Synced in real time from STM32 → NodeMCU → Firebase</p>
+              <p class="subtitle">Showing <span id="logCountText" class="bold">0</span> logs</p>
+            </div>
+            <div class="search-box">
+              <label for="searchInput" class="visually-hidden">Search logs</label>
+              <input type="search" id="searchInput" placeholder="Search date, time or status…" />
             </div>
           </div>
 
@@ -134,23 +192,12 @@
               <tbody id="logsTableBody"></tbody>
             </table>
           </div>
-        </div>
+        </section>
 
-        <div class="table-footer">
-          <div class="search-box">
-            <label for="searchInput">Search:</label>
-            <input type="text" id="searchInput" placeholder="Filter date, time or status…" />
-          </div>
-          <div class="muted-small">
-            Showing <span id="logCountText" class="bold">0</span> logs
-          </div>
-        </div>
-      </section>
-
+      </div>
     </main>
   </div>
 
-  <!-- Toast Notification -->
   <div id="toast" class="toast"></div>
 
   <script type="module" src="app.js"></script>
