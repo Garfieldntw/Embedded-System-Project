@@ -21,6 +21,7 @@
 
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
+#include "app_protocol.h"
 #include "app_state.h"
 #include <stdio.h>
 #include <string.h>
@@ -47,6 +48,11 @@ UART_HandleTypeDef huart2;
 
 /* USER CODE BEGIN PV */
 static volatile bool button_press_pending = false;
+
+static char esp_cmd[64];
+static uint8_t rx1 = 0;
+static uint8_t rx1_idx = 0;
+static volatile bool esp_cmd_ready = false;
 /* USER CODE END PV */
 
 /* Private function prototypes -----------------------------------------------*/
@@ -60,10 +66,36 @@ static void MX_USART1_UART_Init(void);
 
 /* Private user code ---------------------------------------------------------*/
 /* USER CODE BEGIN 0 */
+static void SendLine(UART_HandleTypeDef *huart, const char *message)
+{
+    HAL_UART_Transmit(huart, (uint8_t *)message, (uint16_t)strlen(message), 100U);
+    HAL_UART_Transmit(huart, (uint8_t *)"\r\n", 2U, 100U);
+}
+
 static void Debug_SendLine(const char *message)
 {
-    HAL_UART_Transmit(&huart2, (uint8_t *)message, (uint16_t)strlen(message), 100U);
-    HAL_UART_Transmit(&huart2, (uint8_t *)"\r\n", 2U, 100U);
+    SendLine(&huart2, message);
+}
+
+static void Station_SendLine(const char *message)
+{
+    SendLine(&huart1, message);
+    SendLine(&huart2, message);
+}
+
+static void SendStatusSnapshot(const StationInputs_t *inputs)
+{
+    char message[40];
+
+    if (AppProtocol_FormatState(message, sizeof(message), AppState_GetState()) > 0) {
+        Station_SendLine(message);
+    }
+    if (AppProtocol_FormatWater(message, sizeof(message), inputs->water_ok) > 0) {
+        Station_SendLine(message);
+    }
+    if (AppProtocol_FormatFill(message, sizeof(message), AppState_IsWaterFilling()) > 0) {
+        Station_SendLine(message);
+    }
 }
 
 static bool TakeButtonPressEvent(void)
@@ -84,8 +116,22 @@ static bool TakeButtonPressEvent(void)
 static void ProcessApplication(StationInputs_t *inputs)
 {
     static StationState_t lastReportedState = STATE_IDLE;
+    static int8_t lastWaterOk = -1;
+    static bool lastWaterFilling = false;
     StationState_t currentState;
-    bool takenOnTime;
+    DoseEvent_t doseEvent;
+    char message[40];
+
+    if (esp_cmd_ready) {
+        char line[sizeof(esp_cmd)];
+        memcpy(line, esp_cmd, sizeof(line));
+        esp_cmd_ready = false;
+
+        bool syncRequested = false;
+        if (AppProtocol_ProcessLine(line, inputs, &syncRequested) && syncRequested) {
+            SendStatusSnapshot(inputs);
+        }
+    }
 
     if (TakeButtonPressEvent()) {
         Debug_SendLine("BUTTON|PRESSED");
@@ -96,18 +142,31 @@ static void ProcessApplication(StationInputs_t *inputs)
 
     currentState = AppState_GetState();
     if (currentState != lastReportedState) {
-        char message[40];
-        int length = snprintf(message, sizeof(message), "STATE|%s",
-                              AppState_GetStateString(currentState));
-
-        if (length > 0 && length < (int)sizeof(message)) {
-            Debug_SendLine(message);
+        if (AppProtocol_FormatState(message, sizeof(message), currentState) > 0) {
+            Station_SendLine(message);
         }
         lastReportedState = currentState;
     }
 
-    if (AppState_ConsumeDoseEvent(&takenOnTime)) {
-        Debug_SendLine(takenOnTime ? "DOSE|TAKEN_ON_TIME" : "DOSE|MISSED");
+    if (AppState_ConsumeDoseEvent(&doseEvent)) {
+        if (AppProtocol_FormatDose(message, sizeof(message), &doseEvent) > 0) {
+            Station_SendLine(message);
+        }
+    }
+
+    if ((int8_t)inputs->water_ok != lastWaterOk) {
+        if (AppProtocol_FormatWater(message, sizeof(message), inputs->water_ok) > 0) {
+            Station_SendLine(message);
+        }
+        lastWaterOk = (int8_t)inputs->water_ok;
+    }
+
+    bool waterFilling = AppState_IsWaterFilling();
+    if (waterFilling != lastWaterFilling) {
+        if (AppProtocol_FormatFill(message, sizeof(message), waterFilling) > 0) {
+            Station_SendLine(message);
+        }
+        lastWaterFilling = waterFilling;
     }
 }
 /* USER CODE END 0 */
@@ -145,6 +204,7 @@ int main(void)
   MX_USART1_UART_Init();
   /* USER CODE BEGIN 2 */
   AppState_Init();
+  HAL_UART_Receive_IT(&huart1, &rx1, 1);
   StationInputs_t inputs = {
       .hour = 8,
       .minute = 0,
@@ -334,6 +394,33 @@ void HAL_GPIO_EXTI_Callback(uint16_t GPIO_Pin)
             button_press_pending = true;
             lastButtonPress = now;
         }
+    }
+}
+
+void HAL_UART_RxCpltCallback(UART_HandleTypeDef *huart)
+{
+    if (huart->Instance == USART1) {
+        if (!esp_cmd_ready) {
+            if (rx1 == '\r' || rx1 == '\n') {
+                if (rx1_idx > 0) {
+                    esp_cmd[rx1_idx] = '\0';
+                    rx1_idx = 0;
+                    esp_cmd_ready = true;
+                }
+            } else if (rx1_idx < sizeof(esp_cmd) - 1) {
+                esp_cmd[rx1_idx] = (char)rx1;
+                rx1_idx++;
+            }
+        }
+        HAL_UART_Receive_IT(&huart1, &rx1, 1);
+    }
+}
+
+void HAL_UART_ErrorCallback(UART_HandleTypeDef *huart)
+{
+    if (huart->Instance == USART1) {
+        rx1_idx = 0;
+        HAL_UART_Receive_IT(&huart1, &rx1, 1);
     }
 }
 /* USER CODE END 4 */
