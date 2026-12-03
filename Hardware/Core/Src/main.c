@@ -23,6 +23,7 @@
 /* USER CODE BEGIN Includes */
 #include "app_protocol.h"
 #include "app_state.h"
+#include "ds1302.h"
 #include <stdio.h>
 #include <string.h>
 /* USER CODE END Includes */
@@ -34,7 +35,8 @@
 
 /* Private define ------------------------------------------------------------*/
 /* USER CODE BEGIN PD */
-
+#define USE_DS1302_RTC  1   /* Set to 0 when testing without DS1302 connected */
+#define RTC_POLL_MS     500U
 /* USER CODE END PD */
 
 /* Private macro -------------------------------------------------------------*/
@@ -43,6 +45,8 @@
 /* USER CODE END PM */
 
 /* Private variables ---------------------------------------------------------*/
+TIM_HandleTypeDef htim2;
+
 UART_HandleTypeDef huart1;
 UART_HandleTypeDef huart2;
 
@@ -60,6 +64,7 @@ void SystemClock_Config(void);
 static void MX_GPIO_Init(void);
 static void MX_USART2_UART_Init(void);
 static void MX_USART1_UART_Init(void);
+static void MX_TIM2_Init(void);
 /* USER CODE BEGIN PFP */
 
 /* USER CODE END PFP */
@@ -128,10 +133,26 @@ static void ProcessApplication(StationInputs_t *inputs)
         esp_cmd_ready = false;
 
         bool syncRequested = false;
-        if (AppProtocol_ProcessLine(line, inputs, &syncRequested) && syncRequested) {
-            SendStatusSnapshot(inputs);
+        if (AppProtocol_ProcessLine(line, inputs, &syncRequested)) {
+#if USE_DS1302_RTC
+            if (strncmp(line, "TIME|", 5) == 0) {
+                DS1302_SetTime(inputs->hour, inputs->minute, 0U);
+            }
+#endif
+            if (syncRequested) {
+                SendStatusSnapshot(inputs);
+            }
         }
     }
+
+#if USE_DS1302_RTC
+    static uint32_t lastRtcPollMs = 0U;
+    uint32_t nowMs = HAL_GetTick();
+    if ((nowMs - lastRtcPollMs) >= RTC_POLL_MS) {
+        lastRtcPollMs = nowMs;
+        DS1302_GetTime(&inputs->hour, &inputs->minute, NULL);
+    }
+#endif
 
     if (TakeButtonPressEvent()) {
         Debug_SendLine("BUTTON|PRESSED");
@@ -202,7 +223,10 @@ int main(void)
   MX_GPIO_Init();
   MX_USART2_UART_Init();
   MX_USART1_UART_Init();
+  MX_TIM2_Init();
   /* USER CODE BEGIN 2 */
+  HAL_TIM_Base_Start(&htim2);
+  DS1302_Init(&htim2);
   AppState_Init();
   HAL_UART_Receive_IT(&huart1, &rx1, 1);
   StationInputs_t inputs = {
@@ -211,6 +235,9 @@ int main(void)
       .water_ok = false,
       .button_pressed = false
   };
+#if USE_DS1302_RTC
+  DS1302_GetTime(&inputs.hour, &inputs.minute, NULL);
+#endif
   /* USER CODE END 2 */
 
   /* Infinite loop */
@@ -218,11 +245,21 @@ int main(void)
   while (1)
   {
     /* USER CODE END WHILE */
+
     /* USER CODE BEGIN 3 */
     ProcessApplication(&inputs);
 
+    bool alarmDue = (AppState_GetState() == STATE_ALARM_DUE);
+    bool waterFilling = AppState_IsWaterFilling();
+
+    HAL_GPIO_WritePin(ALARM_LED_GPIO_Port, ALARM_LED_Pin,
+        alarmDue ? GPIO_PIN_SET : GPIO_PIN_RESET);
+    HAL_GPIO_WritePin(BUZZER_GPIO_Port, BUZZER_Pin,
+        alarmDue ? GPIO_PIN_SET : GPIO_PIN_RESET);
+    HAL_GPIO_WritePin(WATER_PUMP_GPIO_Port, WATER_PUMP_Pin,
+        waterFilling ? GPIO_PIN_SET : GPIO_PIN_RESET);
     HAL_GPIO_WritePin(LD2_GPIO_Port, LD2_Pin,
-        AppState_IsRefillNeeded() ? GPIO_PIN_SET : GPIO_PIN_RESET);
+        waterFilling ? GPIO_PIN_SET : GPIO_PIN_RESET);
   }
   /* USER CODE END 3 */
 }
@@ -271,6 +308,51 @@ void SystemClock_Config(void)
   {
     Error_Handler();
   }
+}
+
+/**
+  * @brief TIM2 Initialization Function
+  * @param None
+  * @retval None
+  */
+static void MX_TIM2_Init(void)
+{
+
+  /* USER CODE BEGIN TIM2_Init 0 */
+
+  /* USER CODE END TIM2_Init 0 */
+
+  TIM_ClockConfigTypeDef sClockSourceConfig = {0};
+  TIM_MasterConfigTypeDef sMasterConfig = {0};
+
+  /* USER CODE BEGIN TIM2_Init 1 */
+
+  /* USER CODE END TIM2_Init 1 */
+  htim2.Instance = TIM2;
+  htim2.Init.Prescaler = 83;
+  htim2.Init.CounterMode = TIM_COUNTERMODE_UP;
+  htim2.Init.Period = 4294967295;
+  htim2.Init.ClockDivision = TIM_CLOCKDIVISION_DIV1;
+  htim2.Init.AutoReloadPreload = TIM_AUTORELOAD_PRELOAD_DISABLE;
+  if (HAL_TIM_Base_Init(&htim2) != HAL_OK)
+  {
+    Error_Handler();
+  }
+  sClockSourceConfig.ClockSource = TIM_CLOCKSOURCE_INTERNAL;
+  if (HAL_TIM_ConfigClockSource(&htim2, &sClockSourceConfig) != HAL_OK)
+  {
+    Error_Handler();
+  }
+  sMasterConfig.MasterOutputTrigger = TIM_TRGO_RESET;
+  sMasterConfig.MasterSlaveMode = TIM_MASTERSLAVEMODE_DISABLE;
+  if (HAL_TIMEx_MasterConfigSynchronization(&htim2, &sMasterConfig) != HAL_OK)
+  {
+    Error_Handler();
+  }
+  /* USER CODE BEGIN TIM2_Init 2 */
+
+  /* USER CODE END TIM2_Init 2 */
+
 }
 
 /**
@@ -358,7 +440,13 @@ static void MX_GPIO_Init(void)
   __HAL_RCC_GPIOB_CLK_ENABLE();
 
   /*Configure GPIO pin Output Level */
-  HAL_GPIO_WritePin(LD2_GPIO_Port, LD2_Pin, GPIO_PIN_RESET);
+  HAL_GPIO_WritePin(GPIOC, DS1302_DAT_Pin|DS1302_CLK_Pin, GPIO_PIN_RESET);
+
+  /*Configure GPIO pin Output Level */
+  HAL_GPIO_WritePin(GPIOA, HCSR04_TRIG_Pin|LD2_Pin|BUZZER_Pin, GPIO_PIN_RESET);
+
+  /*Configure GPIO pin Output Level */
+  HAL_GPIO_WritePin(GPIOB, DS1302_RST_Pin|WATER_PUMP_Pin|ALARM_LED_Pin, GPIO_PIN_RESET);
 
   /*Configure GPIO pin : B1_Pin */
   GPIO_InitStruct.Pin = B1_Pin;
@@ -366,12 +454,32 @@ static void MX_GPIO_Init(void)
   GPIO_InitStruct.Pull = GPIO_PULLUP;
   HAL_GPIO_Init(B1_GPIO_Port, &GPIO_InitStruct);
 
-  /*Configure GPIO pin : LD2_Pin */
-  GPIO_InitStruct.Pin = LD2_Pin;
+  /*Configure GPIO pins : DS1302_DAT_Pin DS1302_CLK_Pin */
+  GPIO_InitStruct.Pin = DS1302_DAT_Pin|DS1302_CLK_Pin;
   GPIO_InitStruct.Mode = GPIO_MODE_OUTPUT_PP;
   GPIO_InitStruct.Pull = GPIO_NOPULL;
   GPIO_InitStruct.Speed = GPIO_SPEED_FREQ_LOW;
-  HAL_GPIO_Init(LD2_GPIO_Port, &GPIO_InitStruct);
+  HAL_GPIO_Init(GPIOC, &GPIO_InitStruct);
+
+  /*Configure GPIO pins : HCSR04_TRIG_Pin LD2_Pin BUZZER_Pin */
+  GPIO_InitStruct.Pin = HCSR04_TRIG_Pin|LD2_Pin|BUZZER_Pin;
+  GPIO_InitStruct.Mode = GPIO_MODE_OUTPUT_PP;
+  GPIO_InitStruct.Pull = GPIO_NOPULL;
+  GPIO_InitStruct.Speed = GPIO_SPEED_FREQ_LOW;
+  HAL_GPIO_Init(GPIOA, &GPIO_InitStruct);
+
+  /*Configure GPIO pin : HCSR04_ECHO_Pin */
+  GPIO_InitStruct.Pin = HCSR04_ECHO_Pin;
+  GPIO_InitStruct.Mode = GPIO_MODE_INPUT;
+  GPIO_InitStruct.Pull = GPIO_NOPULL;
+  HAL_GPIO_Init(HCSR04_ECHO_GPIO_Port, &GPIO_InitStruct);
+
+  /*Configure GPIO pins : DS1302_RST_Pin WATER_PUMP_Pin ALARM_LED_Pin */
+  GPIO_InitStruct.Pin = DS1302_RST_Pin|WATER_PUMP_Pin|ALARM_LED_Pin;
+  GPIO_InitStruct.Mode = GPIO_MODE_OUTPUT_PP;
+  GPIO_InitStruct.Pull = GPIO_NOPULL;
+  GPIO_InitStruct.Speed = GPIO_SPEED_FREQ_LOW;
+  HAL_GPIO_Init(GPIOB, &GPIO_InitStruct);
 
   /* EXTI interrupt init*/
   HAL_NVIC_SetPriority(EXTI15_10_IRQn, 0, 0);
