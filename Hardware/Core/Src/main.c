@@ -21,7 +21,9 @@
 
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
-
+#include "app_state.h"
+#include <stdio.h>
+#include <string.h>
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -44,7 +46,7 @@ UART_HandleTypeDef huart1;
 UART_HandleTypeDef huart2;
 
 /* USER CODE BEGIN PV */
-
+static volatile bool button_press_pending = false;
 /* USER CODE END PV */
 
 /* Private function prototypes -----------------------------------------------*/
@@ -58,7 +60,56 @@ static void MX_USART1_UART_Init(void);
 
 /* Private user code ---------------------------------------------------------*/
 /* USER CODE BEGIN 0 */
+static void Debug_SendLine(const char *message)
+{
+    HAL_UART_Transmit(&huart2, (uint8_t *)message, (uint16_t)strlen(message), 100U);
+    HAL_UART_Transmit(&huart2, (uint8_t *)"\r\n", 2U, 100U);
+}
 
+static bool TakeButtonPressEvent(void)
+{
+    uint32_t previousInterruptState = __get_PRIMASK();
+    __disable_irq();
+
+    bool pressed = button_press_pending;
+    button_press_pending = false;
+
+    if (previousInterruptState == 0U) {
+        __enable_irq();
+    }
+
+    return pressed;
+}
+
+static void ProcessApplication(StationInputs_t *inputs)
+{
+    static StationState_t lastReportedState = STATE_IDLE;
+    StationState_t currentState;
+    bool takenOnTime;
+
+    if (TakeButtonPressEvent()) {
+        Debug_SendLine("BUTTON|PRESSED");
+        AppState_NotifyButtonEvent();
+    }
+
+    AppState_Update(inputs, HAL_GetTick());
+
+    currentState = AppState_GetState();
+    if (currentState != lastReportedState) {
+        char message[40];
+        int length = snprintf(message, sizeof(message), "STATE|%s",
+                              AppState_GetStateString(currentState));
+
+        if (length > 0 && length < (int)sizeof(message)) {
+            Debug_SendLine(message);
+        }
+        lastReportedState = currentState;
+    }
+
+    if (AppState_ConsumeDoseEvent(&takenOnTime)) {
+        Debug_SendLine(takenOnTime ? "DOSE|TAKEN_ON_TIME" : "DOSE|MISSED");
+    }
+}
 /* USER CODE END 0 */
 
 /**
@@ -93,7 +144,13 @@ int main(void)
   MX_USART2_UART_Init();
   MX_USART1_UART_Init();
   /* USER CODE BEGIN 2 */
-
+  AppState_Init();
+  StationInputs_t inputs = {
+      .hour = 8,
+      .minute = 0,
+      .water_ok = false,
+      .button_pressed = false
+  };
   /* USER CODE END 2 */
 
   /* Infinite loop */
@@ -101,8 +158,11 @@ int main(void)
   while (1)
   {
     /* USER CODE END WHILE */
-
     /* USER CODE BEGIN 3 */
+    ProcessApplication(&inputs);
+
+    HAL_GPIO_WritePin(LD2_GPIO_Port, LD2_Pin,
+        AppState_IsRefillNeeded() ? GPIO_PIN_SET : GPIO_PIN_RESET);
   }
   /* USER CODE END 3 */
 }
@@ -263,7 +323,19 @@ static void MX_GPIO_Init(void)
 }
 
 /* USER CODE BEGIN 4 */
+static uint32_t lastButtonPress = 0;
 
+void HAL_GPIO_EXTI_Callback(uint16_t GPIO_Pin)
+{
+    if (GPIO_Pin == GPIO_PIN_13) {
+        uint32_t now = HAL_GetTick();
+
+        if ((now - lastButtonPress) > 50) {
+            button_press_pending = true;
+            lastButtonPress = now;
+        }
+    }
+}
 /* USER CODE END 4 */
 
 /**

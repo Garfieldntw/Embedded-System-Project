@@ -9,7 +9,7 @@ Developed for the **Embedded Systems / IoT Lab (Fall 2026)**.
 ## System Architecture
 
 ```text
-+-------------------+       UART (9600)       +-------------------+      Wi-Fi / MQTT      +-------------------+
++-------------------+       UART (115200)       +-------------------+      Wi-Fi / MQTT      +-------------------+
 |   STM32 Nucleo    | <=====================> |  NodeMCU ESP8266  | <====================> |  Cloud (NETPIE /  |
 | (Edge Controller) |   PA9/PA10 <-> D7/D8    |   (Wi-Fi Bridge)  |                        |     Firebase)     |
 +-------------------+                         +-------------------+                        +-------------------+

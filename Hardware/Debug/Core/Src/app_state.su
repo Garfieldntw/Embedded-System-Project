@@ -1,0 +1,8 @@
+../Core/Src/app_state.c:18:13:enter_state	16	static
+../Core/Src/app_state.c:24:6:AppState_Init	4	static
+../Core/Src/app_state.c:35:6:AppState_NotifyButtonEvent	4	static
+../Core/Src/app_state.c:40:6:AppState_Update	24	static
+../Core/Src/app_state.c:90:16:AppState_GetState	4	static
+../Core/Src/app_state.c:95:13:AppState_GetStateString	16	static
+../Core/Src/app_state.c:110:6:AppState_IsRefillNeeded	4	static
+../Core/Src/app_state.c:115:6:AppState_ConsumeDoseEvent	16	static
