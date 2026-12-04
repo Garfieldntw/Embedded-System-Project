@@ -1,22 +1,26 @@
 {
   "devices": {
     "STATION_01": {
-      "device_id": "STATION_01",
       "status": "ONLINE",
-      "last_seen": "2026-11-28T08:00:00Z",
+      "last_seen": "2026-12-04T15:30:00+07:00",
       "alarm_state": "IDLE",
-      "water_ok": false,
+      "water_ok": true,
       "water_filling": false
+    }
+  },
+  "commands": {
+    "STATION_01": {
+      "fill": false
     }
   },
   "schedules": {
     "STATION_01": {
-      "sched_01": {
+      "sched_1": {
         "time": "08:00",
         "label": "Morning Dose",
         "enabled": true
       },
-      "sched_02": {
+      "sched_2": {
         "time": "20:00",
         "label": "Evening Dose",
         "enabled": true
@@ -25,14 +29,14 @@
   },
   "dose_logs": {
     "STATION_01": {
-      "log_01": {
-        "date": "2026-11-27",
+      "log_1": {
+        "date": "2026-12-03",
         "scheduled_time": "08:00",
-        "actual_timestamp": "2026-11-27T08:01:15Z",
+        "actual_timestamp": "2026-12-03T08:01:15+07:00",
         "status": "TAKEN_ON_TIME"
       },
-      "log_02": {
-        "date": "2026-11-27",
+      "log_2": {
+        "date": "2026-12-03",
         "scheduled_time": "20:00",
         "actual_timestamp": "",
         "status": "MISSED"
