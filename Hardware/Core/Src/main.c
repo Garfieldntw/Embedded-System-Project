@@ -21,7 +21,9 @@
 
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
+#include "app_protocol.h"
 #include "app_state.h"
+#include "ds1302.h"
 #include <stdio.h>
 #include <string.h>
 /* USER CODE END Includes */
@@ -33,7 +35,8 @@
 
 /* Private define ------------------------------------------------------------*/
 /* USER CODE BEGIN PD */
-
+#define USE_DS1302_RTC  1   /* Set to 0 when testing without DS1302 connected */
+#define RTC_POLL_MS     500U
 /* USER CODE END PD */
 
 /* Private macro -------------------------------------------------------------*/
@@ -42,11 +45,18 @@
 /* USER CODE END PM */
 
 /* Private variables ---------------------------------------------------------*/
+TIM_HandleTypeDef htim2;
+
 UART_HandleTypeDef huart1;
 UART_HandleTypeDef huart2;
 
 /* USER CODE BEGIN PV */
 static volatile bool button_press_pending = false;
+
+static char esp_cmd[64];
+static uint8_t rx1 = 0;
+static uint8_t rx1_idx = 0;
+static volatile bool esp_cmd_ready = false;
 /* USER CODE END PV */
 
 /* Private function prototypes -----------------------------------------------*/
@@ -54,16 +64,43 @@ void SystemClock_Config(void);
 static void MX_GPIO_Init(void);
 static void MX_USART2_UART_Init(void);
 static void MX_USART1_UART_Init(void);
+static void MX_TIM2_Init(void);
 /* USER CODE BEGIN PFP */
 
 /* USER CODE END PFP */
 
 /* Private user code ---------------------------------------------------------*/
 /* USER CODE BEGIN 0 */
+static void SendLine(UART_HandleTypeDef *huart, const char *message)
+{
+    HAL_UART_Transmit(huart, (uint8_t *)message, (uint16_t)strlen(message), 100U);
+    HAL_UART_Transmit(huart, (uint8_t *)"\r\n", 2U, 100U);
+}
+
 static void Debug_SendLine(const char *message)
 {
-    HAL_UART_Transmit(&huart2, (uint8_t *)message, (uint16_t)strlen(message), 100U);
-    HAL_UART_Transmit(&huart2, (uint8_t *)"\r\n", 2U, 100U);
+    SendLine(&huart2, message);
+}
+
+static void Station_SendLine(const char *message)
+{
+    SendLine(&huart1, message);
+    SendLine(&huart2, message);
+}
+
+static void SendStatusSnapshot(const StationInputs_t *inputs)
+{
+    char message[40];
+
+    if (AppProtocol_FormatState(message, sizeof(message), AppState_GetState()) > 0) {
+        Station_SendLine(message);
+    }
+    if (AppProtocol_FormatWater(message, sizeof(message), inputs->water_ok) > 0) {
+        Station_SendLine(message);
+    }
+    if (AppProtocol_FormatFill(message, sizeof(message), AppState_IsWaterFilling()) > 0) {
+        Station_SendLine(message);
+    }
 }
 
 static bool TakeButtonPressEvent(void)
@@ -84,8 +121,38 @@ static bool TakeButtonPressEvent(void)
 static void ProcessApplication(StationInputs_t *inputs)
 {
     static StationState_t lastReportedState = STATE_IDLE;
+    static int8_t lastWaterOk = -1;
+    static bool lastWaterFilling = false;
     StationState_t currentState;
-    bool takenOnTime;
+    DoseEvent_t doseEvent;
+    char message[40];
+
+    if (esp_cmd_ready) {
+        char line[sizeof(esp_cmd)];
+        memcpy(line, esp_cmd, sizeof(line));
+        esp_cmd_ready = false;
+
+        bool syncRequested = false;
+        if (AppProtocol_ProcessLine(line, inputs, &syncRequested)) {
+#if USE_DS1302_RTC
+            if (strncmp(line, "TIME|", 5) == 0) {
+                DS1302_SetTime(inputs->hour, inputs->minute, 0U);
+            }
+#endif
+            if (syncRequested) {
+                SendStatusSnapshot(inputs);
+            }
+        }
+    }
+
+#if USE_DS1302_RTC
+    static uint32_t lastRtcPollMs = 0U;
+    uint32_t nowMs = HAL_GetTick();
+    if ((nowMs - lastRtcPollMs) >= RTC_POLL_MS) {
+        lastRtcPollMs = nowMs;
+        DS1302_GetTime(&inputs->hour, &inputs->minute, NULL);
+    }
+#endif
 
     if (TakeButtonPressEvent()) {
         Debug_SendLine("BUTTON|PRESSED");
@@ -96,18 +163,31 @@ static void ProcessApplication(StationInputs_t *inputs)
 
     currentState = AppState_GetState();
     if (currentState != lastReportedState) {
-        char message[40];
-        int length = snprintf(message, sizeof(message), "STATE|%s",
-                              AppState_GetStateString(currentState));
-
-        if (length > 0 && length < (int)sizeof(message)) {
-            Debug_SendLine(message);
+        if (AppProtocol_FormatState(message, sizeof(message), currentState) > 0) {
+            Station_SendLine(message);
         }
         lastReportedState = currentState;
     }
 
-    if (AppState_ConsumeDoseEvent(&takenOnTime)) {
-        Debug_SendLine(takenOnTime ? "DOSE|TAKEN_ON_TIME" : "DOSE|MISSED");
+    if (AppState_ConsumeDoseEvent(&doseEvent)) {
+        if (AppProtocol_FormatDose(message, sizeof(message), &doseEvent) > 0) {
+            Station_SendLine(message);
+        }
+    }
+
+    if ((int8_t)inputs->water_ok != lastWaterOk) {
+        if (AppProtocol_FormatWater(message, sizeof(message), inputs->water_ok) > 0) {
+            Station_SendLine(message);
+        }
+        lastWaterOk = (int8_t)inputs->water_ok;
+    }
+
+    bool waterFilling = AppState_IsWaterFilling();
+    if (waterFilling != lastWaterFilling) {
+        if (AppProtocol_FormatFill(message, sizeof(message), waterFilling) > 0) {
+            Station_SendLine(message);
+        }
+        lastWaterFilling = waterFilling;
     }
 }
 /* USER CODE END 0 */
@@ -143,14 +223,21 @@ int main(void)
   MX_GPIO_Init();
   MX_USART2_UART_Init();
   MX_USART1_UART_Init();
+  MX_TIM2_Init();
   /* USER CODE BEGIN 2 */
+  HAL_TIM_Base_Start(&htim2);
+  DS1302_Init(&htim2);
   AppState_Init();
+  HAL_UART_Receive_IT(&huart1, &rx1, 1);
   StationInputs_t inputs = {
       .hour = 8,
       .minute = 0,
       .water_ok = false,
       .button_pressed = false
   };
+#if USE_DS1302_RTC
+  DS1302_GetTime(&inputs.hour, &inputs.minute, NULL);
+#endif
   /* USER CODE END 2 */
 
   /* Infinite loop */
@@ -158,11 +245,21 @@ int main(void)
   while (1)
   {
     /* USER CODE END WHILE */
+
     /* USER CODE BEGIN 3 */
     ProcessApplication(&inputs);
 
+    bool alarmDue = (AppState_GetState() == STATE_ALARM_DUE);
+    bool waterFilling = AppState_IsWaterFilling();
+
+    HAL_GPIO_WritePin(ALARM_LED_GPIO_Port, ALARM_LED_Pin,
+        alarmDue ? GPIO_PIN_SET : GPIO_PIN_RESET);
+    HAL_GPIO_WritePin(BUZZER_GPIO_Port, BUZZER_Pin,
+        alarmDue ? GPIO_PIN_SET : GPIO_PIN_RESET);
+    HAL_GPIO_WritePin(WATER_PUMP_GPIO_Port, WATER_PUMP_Pin,
+        waterFilling ? GPIO_PIN_SET : GPIO_PIN_RESET);
     HAL_GPIO_WritePin(LD2_GPIO_Port, LD2_Pin,
-        AppState_IsRefillNeeded() ? GPIO_PIN_SET : GPIO_PIN_RESET);
+        waterFilling ? GPIO_PIN_SET : GPIO_PIN_RESET);
   }
   /* USER CODE END 3 */
 }
@@ -211,6 +308,51 @@ void SystemClock_Config(void)
   {
     Error_Handler();
   }
+}
+
+/**
+  * @brief TIM2 Initialization Function
+  * @param None
+  * @retval None
+  */
+static void MX_TIM2_Init(void)
+{
+
+  /* USER CODE BEGIN TIM2_Init 0 */
+
+  /* USER CODE END TIM2_Init 0 */
+
+  TIM_ClockConfigTypeDef sClockSourceConfig = {0};
+  TIM_MasterConfigTypeDef sMasterConfig = {0};
+
+  /* USER CODE BEGIN TIM2_Init 1 */
+
+  /* USER CODE END TIM2_Init 1 */
+  htim2.Instance = TIM2;
+  htim2.Init.Prescaler = 83;
+  htim2.Init.CounterMode = TIM_COUNTERMODE_UP;
+  htim2.Init.Period = 4294967295;
+  htim2.Init.ClockDivision = TIM_CLOCKDIVISION_DIV1;
+  htim2.Init.AutoReloadPreload = TIM_AUTORELOAD_PRELOAD_DISABLE;
+  if (HAL_TIM_Base_Init(&htim2) != HAL_OK)
+  {
+    Error_Handler();
+  }
+  sClockSourceConfig.ClockSource = TIM_CLOCKSOURCE_INTERNAL;
+  if (HAL_TIM_ConfigClockSource(&htim2, &sClockSourceConfig) != HAL_OK)
+  {
+    Error_Handler();
+  }
+  sMasterConfig.MasterOutputTrigger = TIM_TRGO_RESET;
+  sMasterConfig.MasterSlaveMode = TIM_MASTERSLAVEMODE_DISABLE;
+  if (HAL_TIMEx_MasterConfigSynchronization(&htim2, &sMasterConfig) != HAL_OK)
+  {
+    Error_Handler();
+  }
+  /* USER CODE BEGIN TIM2_Init 2 */
+
+  /* USER CODE END TIM2_Init 2 */
+
 }
 
 /**
@@ -298,7 +440,13 @@ static void MX_GPIO_Init(void)
   __HAL_RCC_GPIOB_CLK_ENABLE();
 
   /*Configure GPIO pin Output Level */
-  HAL_GPIO_WritePin(LD2_GPIO_Port, LD2_Pin, GPIO_PIN_RESET);
+  HAL_GPIO_WritePin(GPIOC, DS1302_DAT_Pin|DS1302_CLK_Pin, GPIO_PIN_RESET);
+
+  /*Configure GPIO pin Output Level */
+  HAL_GPIO_WritePin(GPIOA, HCSR04_TRIG_Pin|LD2_Pin|BUZZER_Pin, GPIO_PIN_RESET);
+
+  /*Configure GPIO pin Output Level */
+  HAL_GPIO_WritePin(GPIOB, DS1302_RST_Pin|WATER_PUMP_Pin|ALARM_LED_Pin, GPIO_PIN_RESET);
 
   /*Configure GPIO pin : B1_Pin */
   GPIO_InitStruct.Pin = B1_Pin;
@@ -306,12 +454,32 @@ static void MX_GPIO_Init(void)
   GPIO_InitStruct.Pull = GPIO_PULLUP;
   HAL_GPIO_Init(B1_GPIO_Port, &GPIO_InitStruct);
 
-  /*Configure GPIO pin : LD2_Pin */
-  GPIO_InitStruct.Pin = LD2_Pin;
+  /*Configure GPIO pins : DS1302_DAT_Pin DS1302_CLK_Pin */
+  GPIO_InitStruct.Pin = DS1302_DAT_Pin|DS1302_CLK_Pin;
   GPIO_InitStruct.Mode = GPIO_MODE_OUTPUT_PP;
   GPIO_InitStruct.Pull = GPIO_NOPULL;
   GPIO_InitStruct.Speed = GPIO_SPEED_FREQ_LOW;
-  HAL_GPIO_Init(LD2_GPIO_Port, &GPIO_InitStruct);
+  HAL_GPIO_Init(GPIOC, &GPIO_InitStruct);
+
+  /*Configure GPIO pins : HCSR04_TRIG_Pin LD2_Pin BUZZER_Pin */
+  GPIO_InitStruct.Pin = HCSR04_TRIG_Pin|LD2_Pin|BUZZER_Pin;
+  GPIO_InitStruct.Mode = GPIO_MODE_OUTPUT_PP;
+  GPIO_InitStruct.Pull = GPIO_NOPULL;
+  GPIO_InitStruct.Speed = GPIO_SPEED_FREQ_LOW;
+  HAL_GPIO_Init(GPIOA, &GPIO_InitStruct);
+
+  /*Configure GPIO pin : HCSR04_ECHO_Pin */
+  GPIO_InitStruct.Pin = HCSR04_ECHO_Pin;
+  GPIO_InitStruct.Mode = GPIO_MODE_INPUT;
+  GPIO_InitStruct.Pull = GPIO_NOPULL;
+  HAL_GPIO_Init(HCSR04_ECHO_GPIO_Port, &GPIO_InitStruct);
+
+  /*Configure GPIO pins : DS1302_RST_Pin WATER_PUMP_Pin ALARM_LED_Pin */
+  GPIO_InitStruct.Pin = DS1302_RST_Pin|WATER_PUMP_Pin|ALARM_LED_Pin;
+  GPIO_InitStruct.Mode = GPIO_MODE_OUTPUT_PP;
+  GPIO_InitStruct.Pull = GPIO_NOPULL;
+  GPIO_InitStruct.Speed = GPIO_SPEED_FREQ_LOW;
+  HAL_GPIO_Init(GPIOB, &GPIO_InitStruct);
 
   /* EXTI interrupt init*/
   HAL_NVIC_SetPriority(EXTI15_10_IRQn, 0, 0);
@@ -334,6 +502,33 @@ void HAL_GPIO_EXTI_Callback(uint16_t GPIO_Pin)
             button_press_pending = true;
             lastButtonPress = now;
         }
+    }
+}
+
+void HAL_UART_RxCpltCallback(UART_HandleTypeDef *huart)
+{
+    if (huart->Instance == USART1) {
+        if (!esp_cmd_ready) {
+            if (rx1 == '\r' || rx1 == '\n') {
+                if (rx1_idx > 0) {
+                    esp_cmd[rx1_idx] = '\0';
+                    rx1_idx = 0;
+                    esp_cmd_ready = true;
+                }
+            } else if (rx1_idx < sizeof(esp_cmd) - 1) {
+                esp_cmd[rx1_idx] = (char)rx1;
+                rx1_idx++;
+            }
+        }
+        HAL_UART_Receive_IT(&huart1, &rx1, 1);
+    }
+}
+
+void HAL_UART_ErrorCallback(UART_HandleTypeDef *huart)
+{
+    if (huart->Instance == USART1) {
+        rx1_idx = 0;
+        HAL_UART_Receive_IT(&huart1, &rx1, 1);
     }
 }
 /* USER CODE END 4 */

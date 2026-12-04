@@ -1,2 +1,4 @@
 web-dashboard/.env
 node_modules/
+.metadata
+Hardware/Debug/
