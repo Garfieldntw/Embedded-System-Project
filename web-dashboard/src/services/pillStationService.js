@@ -11,6 +11,15 @@ function validateTimeFormat(time) {
   }
 }
 
+function getBangkokIsoNow() {
+  const now = new Date(Date.now() + 7 * 60 * 60 * 1000);
+  const pad = (n) => String(n).padStart(2, "0");
+  return (
+    `${now.getUTCFullYear()}-${pad(now.getUTCMonth() + 1)}-${pad(now.getUTCDate())}` +
+    `T${pad(now.getUTCHours())}:${pad(now.getUTCMinutes())}:${pad(now.getUTCSeconds())}+07:00`
+  );
+}
+
 /* =========================================================
  * 1. LIVE DEVICE STATUS & COMMANDS
  * ========================================================= */
@@ -173,7 +182,7 @@ export async function logDoseEvent({ date, scheduled_time, status = "TAKEN_ON_TI
   await set(newRef, {
     date,
     scheduled_time,
-    actual_timestamp: status === "TAKEN_ON_TIME" ? new Date().toISOString() : "",
+    actual_timestamp: status === "TAKEN_ON_TIME" ? getBangkokIsoNow() : "",
     status,
   });
 }
