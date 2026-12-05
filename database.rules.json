@@ -1,0 +1,73 @@
+{
+  "rules": {
+    "devices": {
+      "$deviceId": {
+        ".read": true,
+        ".write": true,
+        "status": {
+          ".validate": "newData.val() == 'ONLINE' || newData.val() == 'OFFLINE'"
+        },
+        "last_seen": {
+          ".validate": "newData.isString()"
+        },
+        "alarm_state": {
+          ".validate": "newData.val() == 'IDLE' || newData.val() == 'ALARM_DUE' || newData.val() == 'CONFIRMED' || newData.val() == 'MISSED'"
+        },
+        "water_ok": {
+          ".validate": "newData.isBoolean()"
+        },
+        "water_filling": {
+          ".validate": "newData.isBoolean()"
+        }
+      }
+    },
+    "commands": {
+      "$deviceId": {
+        ".read": true,
+        ".write": true,
+        "fill": {
+          ".validate": "newData.isBoolean()"
+        }
+      }
+    },
+    "schedules": {
+      "$deviceId": {
+        ".read": true,
+        ".write": true,
+        "$scheduleId": {
+          ".validate": "newData.hasChildren(['time', 'label', 'enabled'])",
+          "time": {
+            ".validate": "newData.isString() && newData.val().matches(/^([01][0-9]|2[0-3]):[0-5][0-9]$/)"
+          },
+          "label": {
+            ".validate": "newData.isString()"
+          },
+          "enabled": {
+            ".validate": "newData.isBoolean()"
+          }
+        }
+      }
+    },
+    "dose_logs": {
+      "$deviceId": {
+        ".read": true,
+        ".write": true,
+        "$logId": {
+          ".validate": "newData.hasChildren(['date', 'scheduled_time', 'actual_timestamp', 'status'])",
+          "date": {
+            ".validate": "newData.isString() && newData.val().matches(/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/)"
+          },
+          "scheduled_time": {
+            ".validate": "newData.isString() && newData.val().matches(/^([01][0-9]|2[0-3]):[0-5][0-9]$/)"
+          },
+          "actual_timestamp": {
+            ".validate": "newData.isString()"
+          },
+          "status": {
+            ".validate": "newData.val() == 'TAKEN_ON_TIME' || newData.val() == 'MISSED'"
+          }
+        }
+      }
+    }
+  }
+}
