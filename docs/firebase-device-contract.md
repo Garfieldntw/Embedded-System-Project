@@ -17,7 +17,7 @@
 | *(Timer every ~30 s)* | `devices/STATION_01` (update) | `{ status: "ONLINE", last_seen: "<ISO-8601>" }` | Heartbeat sent by NodeMCU |
 
 ### Critical Upstream Rules
-1. **Heartbeat (Required every ~30 s):** STM32 only transmits UART messages on state changes. NodeMCU **must** send a periodic heartbeat updating `status: "ONLINE"` and `last_seen` (ISO-8601 timestamp, e.g., `"2026-12-04T15:30:00+07:00"`) every ~30 seconds so the web dashboard does not mark the device `OFFLINE` while idle (dashboard stale timeout ≈ 90 s).
+1. **Heartbeat (Required every ~30 s):** STM32 only transmits UART messages on state changes. NodeMCU **must** send a periodic heartbeat updating `status: "ONLINE"` and `last_seen` (ISO-8601 timestamp, e.g., `"2026-12-04T15:30:00+07:00"`) every ~30 seconds so the web dashboard does not mark the device `OFFLINE` while idle (dashboard stale timeout ≈ 120 s).
 2. **Timezone (UTC+7 Bangkok):** Configure NTP on NodeMCU with offset `+7 * 3600` seconds (`UTC+7`).
    * `TIME|HH:MM` sent to STM32 must be Bangkok local time.
    * `date` in `dose_logs` must be Bangkok local date (`YYYY-MM-DD`), **not** UTC date.

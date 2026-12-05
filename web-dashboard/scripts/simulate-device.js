@@ -35,6 +35,10 @@ const db = getDatabase(app);
 const DEVICE_ID = "STATION_01";
 const HEARTBEAT_MS = 30_000;
 const FILL_DURATION_MS = 4_000;
+const RESULT_HOLD_MS = 2_000;
+
+let currentWaterOk = true;
+let resultHoldTimer = null;
 
 function getBangkokDateTime() {
   const now = new Date(Date.now() + 7 * 60 * 60 * 1000);
@@ -44,6 +48,25 @@ function getBangkokDateTime() {
   const iso = `${date}T${time}:${pad(now.getUTCSeconds())}+07:00`;
   return { date, time, iso };
 }
+
+function scheduleIdleReset() {
+  if (resultHoldTimer) clearTimeout(resultHoldTimer);
+  resultHoldTimer = setTimeout(async () => {
+    const { iso } = getBangkokDateTime();
+    await update(ref(db, `devices/${DEVICE_ID}`), {
+      alarm_state: "IDLE",
+      last_seen: iso,
+    });
+    console.log("[UART RX <- STM32] STATE|IDLE (auto-reset after 2 s)");
+  }, RESULT_HOLD_MS);
+}
+
+/* 0. Track current water_ok state from Firebase */
+onValue(ref(db, `devices/${DEVICE_ID}/water_ok`), (snapshot) => {
+  if (typeof snapshot.val() === "boolean") {
+    currentWaterOk = snapshot.val();
+  }
+});
 
 /* 1. Heartbeat every 30 s */
 async function sendHeartbeat() {
@@ -72,14 +95,22 @@ onValue(ref(db, `schedules/${DEVICE_ID}`), (snapshot) => {
 let isSimulatingFill = false;
 onValue(ref(db, `commands/${DEVICE_ID}/fill`), async (snapshot) => {
   if (snapshot.val() !== true || isSimulatingFill) return;
-  isSimulatingFill = true;
 
   console.log("[UART TX -> STM32] FILL|1");
   await set(ref(db, `commands/${DEVICE_ID}/fill`), false);
+
+  // Match real STM32 behavior: ignore FILL|1 when water is already OK
+  if (currentWaterOk) {
+    console.log("[SIM] Ignored FILL|1 because water_ok is already true.");
+    return;
+  }
+
+  isSimulatingFill = true;
   await update(ref(db, `devices/${DEVICE_ID}`), { water_filling: true });
   console.log("[SIM] Water filling started...");
 
   setTimeout(async () => {
+    currentWaterOk = true;
     await update(ref(db, `devices/${DEVICE_ID}`), {
       water_ok: true,
       water_filling: false,
@@ -95,8 +126,8 @@ const rl = readline.createInterface({ input: process.stdin, output: process.stdo
 function printHelp() {
   console.log(`
 Commands:
-  taken <HH:MM>   -> Simulate DOSE|TAKEN_ON_TIME|<HH:MM> + STATE|CONFIRMED
-  missed <HH:MM>  -> Simulate DOSE|MISSED|<HH:MM> + STATE|MISSED
+  taken <HH:MM>   -> Simulate DOSE|TAKEN_ON_TIME|<HH:MM> + STATE|CONFIRMED (resets to IDLE in 2 s)
+  missed <HH:MM>  -> Simulate DOSE|MISSED|<HH:MM> + STATE|MISSED (resets to IDLE in 2 s)
   water <0|1>     -> Simulate WATER|0 (low) or WATER|1 (ok)
   alarm           -> Simulate STATE|ALARM_DUE
   idle            -> Simulate STATE|IDLE
@@ -120,6 +151,7 @@ rl.on("line", async (input) => {
       });
       await update(ref(db, `devices/${DEVICE_ID}`), { alarm_state: "CONFIRMED", last_seen: iso });
       console.log(`[UART RX <- STM32] DOSE|TAKEN_ON_TIME|${arg}`);
+      scheduleIdleReset();
     } else if (cmd === "missed" && arg) {
       await push(ref(db, `dose_logs/${DEVICE_ID}`), {
         date,
@@ -129,14 +161,18 @@ rl.on("line", async (input) => {
       });
       await update(ref(db, `devices/${DEVICE_ID}`), { alarm_state: "MISSED", last_seen: iso });
       console.log(`[UART RX <- STM32] DOSE|MISSED|${arg}`);
+      scheduleIdleReset();
     } else if (cmd === "water" && (arg === "0" || arg === "1")) {
       const waterOk = arg === "1";
+      currentWaterOk = waterOk;
       await update(ref(db, `devices/${DEVICE_ID}`), { water_ok: waterOk, last_seen: iso });
       console.log(`[UART RX <- STM32] WATER|${arg} (water_ok: ${waterOk})`);
     } else if (cmd === "alarm") {
+      if (resultHoldTimer) clearTimeout(resultHoldTimer);
       await update(ref(db, `devices/${DEVICE_ID}`), { alarm_state: "ALARM_DUE", last_seen: iso });
       console.log("[UART RX <- STM32] STATE|ALARM_DUE");
     } else if (cmd === "idle") {
+      if (resultHoldTimer) clearTimeout(resultHoldTimer);
       await update(ref(db, `devices/${DEVICE_ID}`), { alarm_state: "IDLE", last_seen: iso });
       console.log("[UART RX <- STM32] STATE|IDLE");
     } else if (cmd === "heartbeat") {
