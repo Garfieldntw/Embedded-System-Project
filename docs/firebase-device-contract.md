@@ -2,7 +2,7 @@
 
 **Device ID:** `STATION_01`  
 **Database URL:** `https://smart-pill-58c31-default-rtdb.asia-southeast1.firebasedatabase.app`  
-**UART Settings:** `115200` baud, newline-terminated (`\n`), pipe-delimited (`|`) (see `docs/uart-protocol.md`).
+**UART Settings:** `9600` baud, newline-terminated (`\n`), pipe-delimited (`|`) (see `docs/uart-protocol.md`).
 
 ---
 

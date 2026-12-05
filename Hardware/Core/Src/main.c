@@ -24,6 +24,7 @@
 #include "app_protocol.h"
 #include "app_state.h"
 #include "ds1302.h"
+#include "hcsr04.h"
 #include <stdio.h>
 #include <string.h>
 /* USER CODE END Includes */
@@ -37,6 +38,7 @@
 /* USER CODE BEGIN PD */
 #define USE_DS1302_RTC  1   /* Set to 0 when testing without DS1302 connected */
 #define RTC_POLL_MS     500U
+#define WATER_OK_MAX_CM  10U /*test max*/
 /* USER CODE END PD */
 
 /* Private macro -------------------------------------------------------------*/
@@ -227,6 +229,7 @@ int main(void)
   /* USER CODE BEGIN 2 */
   HAL_TIM_Base_Start(&htim2);
   DS1302_Init(&htim2);
+  HCSR04_Init(&htim2);
   AppState_Init();
   HAL_UART_Receive_IT(&huart1, &rx1, 1);
   StationInputs_t inputs = {
@@ -248,6 +251,23 @@ int main(void)
 
     /* USER CODE BEGIN 3 */
     ProcessApplication(&inputs);
+
+    static uint32_t lastHcsr04ReadMs = 0U;
+    if ((HAL_GetTick() - lastHcsr04ReadMs) >= 500U) {
+      uint16_t distanceCm;
+      char message[40];
+
+      lastHcsr04ReadMs = HAL_GetTick();
+      if (HCSR04_ReadDistanceCm(&distanceCm)) {
+        inputs.water_ok = (distanceCm <= WATER_OK_MAX_CM);
+        snprintf(message, sizeof(message), "HC-SR04: %u cm (water_ok=%u)",
+            (unsigned int)distanceCm, inputs.water_ok ? 1U : 0U);
+      } else {
+        inputs.water_ok = false;
+        snprintf(message, sizeof(message), "HC-SR04: no echo");
+      }
+      Debug_SendLine(message);
+    }
 
     bool alarmDue = (AppState_GetState() == STATE_ALARM_DUE);
     bool waterFilling = AppState_IsWaterFilling();
@@ -371,7 +391,7 @@ static void MX_USART1_UART_Init(void)
 
   /* USER CODE END USART1_Init 1 */
   huart1.Instance = USART1;
-  huart1.Init.BaudRate = 115200;
+  huart1.Init.BaudRate = 9600;
   huart1.Init.WordLength = UART_WORDLENGTH_8B;
   huart1.Init.StopBits = UART_STOPBITS_1;
   huart1.Init.Parity = UART_PARITY_NONE;
