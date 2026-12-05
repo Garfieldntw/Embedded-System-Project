@@ -3,13 +3,9 @@
 #include <time.h>
 #include <Firebase_ESP_Client.h>
 #include <addons/RTDBHelper.h>
-
+#include "secrets.h"
 // ================= 1. ตั้งค่า Wi-Fi และ Firebase =================
-#define WIFI_SSID       "wifi name"
-#define WIFI_PASS       "wifi password"
 #define DATABASE_URL    "https://smart-pill-58c31-default-rtdb.asia-southeast1.firebasedatabase.app"
-
-#define DATABASE_SECRET ""
 
 #define DEVICE_ID       "STATION_01"
 
@@ -184,7 +180,7 @@ void setup() {
   Serial.begin(115200);
   stmSerial.begin(9600, SWSERIAL_8N1, STM32_RX_PIN, STM32_TX_PIN);
 
-  WiFi.begin(WIFI_SSID, WIFI_PASS);
+  WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
   Serial.print("Connecting to Wi-Fi");
   while (WiFi.status() != WL_CONNECTED) {
     delay(500);
@@ -196,9 +192,13 @@ void setup() {
   configTime(7 * 3600, 0, "pool.ntp.org", "time.nist.gov");
 
   // ตั้งค่าเชื่อมต่อ Firebase
+  config.api_key = API_KEY;
   config.database_url = DATABASE_URL;
-  if (strlen(DATABASE_SECRET) > 0) {
-    config.signer.tokens.legacy_token = DATABASE_SECRET;
+  if (Firebase.signUp(&config, &auth, "", "")) {
+    Serial.println("[Firebase] Anonymous sign-up successful");
+  } else {
+    Serial.print("[Firebase] Anonymous sign-up failed: ");
+    Serial.println(config.signer.signupError.message.c_str());
   }
   Firebase.begin(&config, &auth);
   Firebase.reconnectWiFi(true);
