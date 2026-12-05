@@ -24,7 +24,7 @@ Based on [Hardware.ioc](../Hardware/Hardware.ioc) (`STM32F411RETx`, `84 MHz` sys
 | `TRIG` | `PA0` | `A0` | `GPIO_Output` (Low) | `HCSR04_TRIG` |
 | `ECHO` | `PA1` | `A1` | `GPIO_Input` (No pull) | `HCSR04_ECHO` |
 
-> **Important (5V safety):** HC-SR04 outputs `5 V` on `ECHO`, and `PA1` is **not** 5V-tolerant. Use a simple resistor voltage divider on `ECHO` (`1 kΩ` from `ECHO` to `PA1`, `2 kΩ` from `PA1` to `GND` → `~3.3 V`).
+> **5V safety:** On the STM32F411RE, `PA1` is a 5V-tolerant (`FT`) pin when used as a digital input. The IOC configures it as `GPIO_Input` with no pull, so a standard HC-SR04 `ECHO` output can connect directly. Keep `PA1` in digital-input mode; do not configure it as an analog input while it may receive 5V. See the [STM32F411RE datasheet](https://www.st.com/resource/en/datasheet/stm32f411re.pdf).
 
 ### DS1302 RTC Module (`CN8`)
 | Signal | STM32 Pin | Arduino Header | CubeMX Mode | Label |
