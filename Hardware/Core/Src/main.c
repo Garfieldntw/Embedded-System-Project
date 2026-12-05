@@ -24,6 +24,7 @@
 #include "app_protocol.h"
 #include "app_state.h"
 #include "ds1302.h"
+#include "hcsr04.h"
 #include <stdio.h>
 #include <string.h>
 /* USER CODE END Includes */
@@ -227,6 +228,7 @@ int main(void)
   /* USER CODE BEGIN 2 */
   HAL_TIM_Base_Start(&htim2);
   DS1302_Init(&htim2);
+  HCSR04_Init(&htim2);
   AppState_Init();
   HAL_UART_Receive_IT(&huart1, &rx1, 1);
   StationInputs_t inputs = {
@@ -248,6 +250,21 @@ int main(void)
 
     /* USER CODE BEGIN 3 */
     ProcessApplication(&inputs);
+
+    static uint32_t lastHcsr04ReadMs = 0U;
+    if ((HAL_GetTick() - lastHcsr04ReadMs) >= 500U) {
+      uint16_t distanceCm;
+      char message[40];
+
+      lastHcsr04ReadMs = HAL_GetTick();
+      if (HCSR04_ReadDistanceCm(&distanceCm)) {
+        snprintf(message, sizeof(message), "HC-SR04: %u cm",
+            (unsigned int)distanceCm);
+      } else {
+        snprintf(message, sizeof(message), "HC-SR04: no echo");
+      }
+      Debug_SendLine(message);
+    }
 
     bool alarmDue = (AppState_GetState() == STATE_ALARM_DUE);
     bool waterFilling = AppState_IsWaterFilling();
