@@ -1,20 +1,22 @@
-#include <ESP8266WiFi.h>
+#include <WiFi.h>
 #include <SoftwareSerial.h>
 #include <time.h>
 #include <Firebase_ESP_Client.h>
 #include <addons/RTDBHelper.h>
 
 // ================= 1. ตั้งค่า Wi-Fi และ Firebase =================
-#define WIFI_SSID       "YOUR_WIFI_NAME"
-#define WIFI_PASS       "YOUR_WIFI_PASSWORD"
+#define WIFI_SSID       "wifi name"
+#define WIFI_PASS       "wifi password"
 #define DATABASE_URL    "https://smart-pill-58c31-default-rtdb.asia-southeast1.firebasedatabase.app"
 
 #define DATABASE_SECRET ""
 
 #define DEVICE_ID       "STATION_01"
 
-// UART ต่อกับ STM32: D7 (RX) <- PA9 (TX), D8 (TX) -> PA10 (RX)
-SoftwareSerial stmSerial(D7, D8);
+// ESP32-S3 SoftwareSerial: GPIO17 (RX) <- STM32 PA9 (TX), GPIO18 (TX) -> PA10 (RX)
+static constexpr int STM32_RX_PIN = 17;
+static constexpr int STM32_TX_PIN = 18;
+SoftwareSerial stmSerial;
 
 FirebaseData fbdo;
 FirebaseConfig config;
@@ -180,7 +182,7 @@ void pollFillCommand() {
 // ================= 6. Setup & Loop =================
 void setup() {
   Serial.begin(115200);
-  stmSerial.begin(9600);
+  stmSerial.begin(9600, SWSERIAL_8N1, STM32_RX_PIN, STM32_TX_PIN);
 
   WiFi.begin(WIFI_SSID, WIFI_PASS);
   Serial.print("Connecting to Wi-Fi");
