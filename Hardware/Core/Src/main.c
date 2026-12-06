@@ -254,6 +254,7 @@ int main(void)
       .water_ok = false,
       .button_pressed = false
   };
+  static uint32_t lastBeepMs = 0U;
 
   DS1302_GetTime(&inputs.hour, &inputs.minute, &inputs.second);
   /* USER CODE END 2 */
@@ -284,7 +285,7 @@ int main(void)
 //      Debug_SendLine(message);
 //    }
 
-    if ((uint32_t)(HAL_GetTick() - lastRtcReportMs) >= 30000U) {
+    if ((uint32_t)(HAL_GetTick() - lastRtcReportMs) >= 1000U) {
       lastRtcReportMs = HAL_GetTick();
       SendRTCTimeReport();
     }
@@ -292,10 +293,17 @@ int main(void)
     bool alarmDue = (AppState_GetState() == STATE_ALARM_DUE);
     bool waterFilling = AppState_IsWaterFilling();
 
-    HAL_GPIO_WritePin(ALARM_LED_GPIO_Port, ALARM_LED_Pin,
-        alarmDue ? GPIO_PIN_SET : GPIO_PIN_RESET);
-    HAL_GPIO_WritePin(BUZZER_GPIO_Port, BUZZER_Pin,
-        alarmDue ? GPIO_PIN_SET : GPIO_PIN_RESET);
+    HAL_GPIO_WritePin(ALARM_LED_GPIO_Port, ALARM_LED_Pin,alarmDue ? GPIO_PIN_SET : GPIO_PIN_RESET);
+
+    if(alarmDue){
+      if((uint32_t)(HAL_GetTick() - lastBeepMs) >= 800U){
+        HAL_GPIO_TogglePin(BUZZER_GPIO_Port, BUZZER_Pin);
+        lastBeepMs = HAL_GetTick();
+      }
+    }else{
+      HAL_GPIO_WritePin(BUZZER_GPIO_Port, BUZZER_Pin, GPIO_PIN_RESET);
+    }
+    
     HAL_GPIO_WritePin(WATER_PUMP_GPIO_Port, WATER_PUMP_Pin,
         waterFilling ? GPIO_PIN_SET : GPIO_PIN_RESET);
     HAL_GPIO_WritePin(LD2_GPIO_Port, LD2_Pin,
@@ -321,12 +329,11 @@ void SystemClock_Config(void)
   /** Initializes the RCC Oscillators according to the specified parameters
   * in the RCC_OscInitTypeDef structure.
   */
-  RCC_OscInitStruct.OscillatorType = RCC_OSCILLATORTYPE_HSI;
-  RCC_OscInitStruct.HSIState = RCC_HSI_ON;
-  RCC_OscInitStruct.HSICalibrationValue = RCC_HSICALIBRATION_DEFAULT;
+  RCC_OscInitStruct.OscillatorType = RCC_OSCILLATORTYPE_HSE;
+  RCC_OscInitStruct.HSEState = RCC_HSE_BYPASS;
   RCC_OscInitStruct.PLL.PLLState = RCC_PLL_ON;
-  RCC_OscInitStruct.PLL.PLLSource = RCC_PLLSOURCE_HSI;
-  RCC_OscInitStruct.PLL.PLLM = 16;
+  RCC_OscInitStruct.PLL.PLLSource = RCC_PLLSOURCE_HSE;
+  RCC_OscInitStruct.PLL.PLLM = 8;
   RCC_OscInitStruct.PLL.PLLN = 336;
   RCC_OscInitStruct.PLL.PLLP = RCC_PLLP_DIV4;
   RCC_OscInitStruct.PLL.PLLQ = 4;
