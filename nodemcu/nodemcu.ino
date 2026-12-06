@@ -9,9 +9,9 @@
 
 #define DEVICE_ID       "STATION_01"
 
-// ESP32-S3 SoftwareSerial: GPIO17 (RX) <- STM32 PA9 (TX), GPIO18 (TX) -> PA10 (RX)
-static constexpr int STM32_RX_PIN = 17;
-static constexpr int STM32_TX_PIN = 18;
+// ESP32-S3 SoftwareSerial: GPIO5 (RX) <- STM32 PA9 (TX), GPIO4 (TX) -> PA10 (RX)
+static constexpr int STM32_RX_PIN = 5;
+static constexpr int STM32_TX_PIN = 4;
 SoftwareSerial stmSerial;
 
 FirebaseData fbdo;
@@ -67,7 +67,12 @@ void handleSTM32Line(const String& line) {
   Serial.print("[From STM32] ");
   Serial.println(line);
 
-  if (!Firebase.ready()) return;
+  if (!Firebase.ready()) {
+    if (line.startsWith("DOSE|")) {
+      Serial.println("[Firebase] Dose event not saved: Firebase not ready");
+    }
+    return;
+  }
 
   if (line.startsWith("STATE|")) {
     String state = line.substring(6);
@@ -94,7 +99,14 @@ void handleSTM32Line(const String& line) {
       logJson.set("status", status);
       logJson.set("actual_timestamp", (status == "TAKEN_ON_TIME") ? getISOTimestamp() : "");
 
-      Firebase.RTDB.pushJSON(&fbdo, "dose_logs/" DEVICE_ID, &logJson);
+      if (Firebase.RTDB.pushJSON(&fbdo, "dose_logs/" DEVICE_ID, &logJson)) {
+        Serial.println("[Firebase] Dose event saved");
+      } else {
+        Serial.print("[Firebase] Dose event save failed: ");
+        Serial.println(fbdo.errorReason());
+      }
+    } else {
+      Serial.println("[ESP32] Invalid DOSE line");
     }
   }
 }

@@ -36,7 +36,7 @@
 
 /* Private define ------------------------------------------------------------*/
 /* USER CODE BEGIN PD */
-#define USE_DS1302_RTC  1   /* Set to 0 when testing without DS1302 connected */
+#define CALIBRATE_ULTRASONIC 0
 #define RTC_POLL_MS     500U
 #define WATER_OK_MAX_CM  10U /*test max*/
 /* USER CODE END PD */
@@ -90,6 +90,23 @@ static void Station_SendLine(const char *message)
     SendLine(&huart2, message);
 }
 
+static uint32_t lastRtcReportMs = 0U;
+
+static void SendRTCTimeReport(void){
+  uint8_t hour = 0U;
+  uint8_t minute = 0U;
+  uint8_t second = 0U;
+  char rtcMessage[40];
+
+  if (DS1302_GetTime(&hour, &minute, &second)) {
+    snprintf(rtcMessage, sizeof(rtcMessage), "RTC: %02u:%02u:%02u",
+        (unsigned int)hour, (unsigned int)minute, (unsigned int)second);
+  } else {
+    snprintf(rtcMessage, sizeof(rtcMessage), "RTC: invalid/read error");
+  }
+  Debug_SendLine(rtcMessage);
+}
+
 static void SendStatusSnapshot(const StationInputs_t *inputs)
 {
     char message[40];
@@ -135,29 +152,26 @@ static void ProcessApplication(StationInputs_t *inputs)
         esp_cmd_ready = false;
 
         bool syncRequested = false;
-        if (AppProtocol_ProcessLine(line, inputs, &syncRequested)) {
-#if USE_DS1302_RTC
+        bool lineAccepted = AppProtocol_ProcessLine(line, inputs, &syncRequested);
+        if (lineAccepted) {
             if (strncmp(line, "TIME|", 5) == 0) {
                 DS1302_SetTime(inputs->hour, inputs->minute, 0U);
             }
-#endif
             if (syncRequested) {
                 SendStatusSnapshot(inputs);
             }
         }
     }
 
-#if USE_DS1302_RTC
-    static uint32_t lastRtcPollMs = 0U;
-    uint32_t nowMs = HAL_GetTick();
-    if ((nowMs - lastRtcPollMs) >= RTC_POLL_MS) {
-        lastRtcPollMs = nowMs;
-        DS1302_GetTime(&inputs->hour, &inputs->minute, NULL);
-    }
-#endif
+  static uint32_t lastRtcPollMs = 0U;
+  uint32_t nowMs = HAL_GetTick();
+  if ((nowMs - lastRtcPollMs) >= RTC_POLL_MS) {
+      lastRtcPollMs = nowMs;
+      DS1302_GetTime(&inputs->hour, &inputs->minute, NULL);
+  }
 
     if (TakeButtonPressEvent()) {
-        Debug_SendLine("BUTTON|PRESSED");
+        Station_SendLine("BUTTON|PRESSED");
         AppState_NotifyButtonEvent();
     }
 
@@ -229,6 +243,7 @@ int main(void)
   /* USER CODE BEGIN 2 */
   HAL_TIM_Base_Start(&htim2);
   DS1302_Init(&htim2);
+  SendRTCTimeReport();
   HCSR04_Init(&htim2);
   AppState_Init();
   HAL_UART_Receive_IT(&huart1, &rx1, 1);
@@ -238,9 +253,8 @@ int main(void)
       .water_ok = false,
       .button_pressed = false
   };
-#if USE_DS1302_RTC
+
   DS1302_GetTime(&inputs.hour, &inputs.minute, NULL);
-#endif
   /* USER CODE END 2 */
 
   /* Infinite loop */
@@ -252,21 +266,26 @@ int main(void)
     /* USER CODE BEGIN 3 */
     ProcessApplication(&inputs);
 
-    static uint32_t lastHcsr04ReadMs = 0U;
-    if ((HAL_GetTick() - lastHcsr04ReadMs) >= 500U) {
-      uint16_t distanceCm;
-      char message[40];
+//    static uint32_t lastHcsr04ReadMs = 0U;
+//    if ((HAL_GetTick() - lastHcsr04ReadMs) >= 500U) {
+//      uint16_t distanceCm;
+//      char message[40];
+//
+//      lastHcsr04ReadMs = HAL_GetTick();
+//      if (HCSR04_ReadDistanceCm(&distanceCm)) {
+//        inputs.water_ok = (distanceCm <= WATER_OK_MAX_CM);
+//        snprintf(message, sizeof(message), "HC-SR04: %u cm (water_ok=%u)",
+//            (unsigned int)distanceCm, inputs.water_ok ? 1U : 0U);
+//      } else {
+//        inputs.water_ok = false;
+//        snprintf(message, sizeof(message), "HC-SR04: no echo");
+//      }
+//      Debug_SendLine(message);
+//    }
 
-      lastHcsr04ReadMs = HAL_GetTick();
-      if (HCSR04_ReadDistanceCm(&distanceCm)) {
-        inputs.water_ok = (distanceCm <= WATER_OK_MAX_CM);
-        snprintf(message, sizeof(message), "HC-SR04: %u cm (water_ok=%u)",
-            (unsigned int)distanceCm, inputs.water_ok ? 1U : 0U);
-      } else {
-        inputs.water_ok = false;
-        snprintf(message, sizeof(message), "HC-SR04: no echo");
-      }
-      Debug_SendLine(message);
+    if ((uint32_t)(HAL_GetTick() - lastRtcReportMs) >= 30000U) {
+      lastRtcReportMs = HAL_GetTick();
+      SendRTCTimeReport();
     }
 
     bool alarmDue = (AppState_GetState() == STATE_ALARM_DUE);
