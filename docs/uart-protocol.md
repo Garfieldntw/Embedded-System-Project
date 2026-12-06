@@ -40,7 +40,7 @@ Sent by the ESP32-S3 (NodeMCU) when Firebase schedules/commands change or on rec
 | --- | --- | --- |
 | `FILL\|<0\|1>` | `FILL\|1` or `FILL\|0` | Enable or cancel water filling (ignored if `water_ok` is already `1`) |
 | `SCHED\|<list>` | Comma-separated `HH:MM` (max 8), or `SCHED\|NONE` | Replaces active enabled dose schedules on the STM32 |
-| `TIME\|<HH:MM>` | 24h `HH:MM` (e.g., `TIME\|08:00`) | Sets/syncs current time (e.g., from NTP or for testing) |
+| `TIME\|<HH:MM:SS>` | 24h `HH:MM:SS` (e.g., `TIME\|08:00:42`) | Sets/syncs current time, including seconds (e.g., from NTP or for testing). Legacy `TIME\|HH:MM` is also accepted and sets seconds to `00`. |
 | `SYNC` | Literal `SYNC` | Requests STM32 to re-send current `STATE`, `WATER`, and `FILL` lines |
 
 ### Examples (ESP32-S3 (NodeMCU) → STM32)
@@ -49,7 +49,7 @@ SCHED|08:00,20:00
 SCHED|NONE
 FILL|1
 FILL|0
-TIME|19:59
+TIME|19:59:42
 SYNC
 ```
 

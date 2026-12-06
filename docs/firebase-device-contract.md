@@ -19,7 +19,7 @@
 ### Critical Upstream Rules
 1. **Heartbeat (Required every ~30 s):** STM32 only transmits UART messages on state changes. ESP32-S3 (NodeMCU) **must** send a periodic heartbeat updating `status: "ONLINE"` and `last_seen` (ISO-8601 timestamp, e.g., `"2026-12-04T15:30:00+07:00"`) every ~30 seconds so the web dashboard does not mark the device `OFFLINE` while idle (dashboard stale timeout ≈ 120 s).
 2. **Timezone (UTC+7 Bangkok):** Configure NTP on ESP32-S3 (NodeMCU) with offset `+7 * 3600` seconds (`UTC+7`).
-   * `TIME|HH:MM` sent to STM32 must be Bangkok local time.
+   * `TIME|HH:MM:SS` sent to STM32 must be Bangkok local time and include seconds.
    * `date` in `dose_logs` must be Bangkok local date (`YYYY-MM-DD`), **not** UTC date.
 3. **Dose Log Format (`DOSE|<status>|<HH:MM>`):**
    * `status`: `"TAKEN_ON_TIME"` or `"MISSED"`

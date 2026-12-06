@@ -22,6 +22,7 @@ typedef struct {
 typedef struct {
     uint8_t hour;
     uint8_t minute;
+    uint8_t second;
     bool water_ok;
     bool button_pressed;
 } StationInputs_t;

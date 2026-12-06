@@ -46,11 +46,12 @@ String getLocalDate() {
   return String(buf);
 }
 
-String getLocalHHMM() {
+String getLocalHHMMSS() {
   time_t now = time(nullptr);
   struct tm* t = localtime(&now);
-  char buf[8];
-  snprintf(buf, sizeof(buf), "%02d:%02d", t->tm_hour, t->tm_min);
+  char buf[9];
+  snprintf(buf, sizeof(buf), "%02d:%02d:%02d",
+           t->tm_hour, t->tm_min, t->tm_sec);
   return String(buf);
 }
 
@@ -221,7 +222,7 @@ void loop() {
 
   // 1. ซิงก์ครั้งแรกหลังได้เวลา NTP และต่อ Firebase ติด
   if (!bootSynced && Firebase.ready() && time(nullptr) > 100000) {
-    sendToSTM32("TIME|" + getLocalHHMM());
+    sendToSTM32("TIME|" + getLocalHHMMSS());
     delay(200);
     syncSchedulesFromFirebase(true);
     delay(200);

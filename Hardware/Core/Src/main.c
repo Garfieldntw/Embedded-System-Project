@@ -155,7 +155,7 @@ static void ProcessApplication(StationInputs_t *inputs)
         bool lineAccepted = AppProtocol_ProcessLine(line, inputs, &syncRequested);
         if (lineAccepted) {
             if (strncmp(line, "TIME|", 5) == 0) {
-                DS1302_SetTime(inputs->hour, inputs->minute, 0U);
+                DS1302_SetTime(inputs->hour, inputs->minute, inputs->second);
             }
             if (syncRequested) {
                 SendStatusSnapshot(inputs);
@@ -167,7 +167,7 @@ static void ProcessApplication(StationInputs_t *inputs)
   uint32_t nowMs = HAL_GetTick();
   if ((nowMs - lastRtcPollMs) >= RTC_POLL_MS) {
       lastRtcPollMs = nowMs;
-      DS1302_GetTime(&inputs->hour, &inputs->minute, NULL);
+      DS1302_GetTime(&inputs->hour, &inputs->minute, &inputs->second);
   }
 
     if (TakeButtonPressEvent()) {
@@ -250,11 +250,12 @@ int main(void)
   StationInputs_t inputs = {
       .hour = 8,
       .minute = 0,
+      .second = 0,
       .water_ok = false,
       .button_pressed = false
   };
 
-  DS1302_GetTime(&inputs.hour, &inputs.minute, NULL);
+  DS1302_GetTime(&inputs.hour, &inputs.minute, &inputs.second);
   /* USER CODE END 2 */
 
   /* Infinite loop */

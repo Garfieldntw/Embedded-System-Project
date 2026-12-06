@@ -24,6 +24,35 @@ static bool parse_hhmm(const char *s, uint8_t *hour, uint8_t *minute)
     return true;
 }
 
+static bool parse_hhmmss(const char *s,
+                         uint8_t *hour,
+                         uint8_t *minute,
+                         uint8_t *second)
+{
+    if (s[0] < '0' || s[0] > '9' ||
+        s[1] < '0' || s[1] > '9' ||
+        s[2] != ':' ||
+        s[3] < '0' || s[3] > '9' ||
+        s[4] < '0' || s[4] > '9' ||
+        s[5] != ':' ||
+        s[6] < '0' || s[6] > '9' ||
+        s[7] < '0' || s[7] > '9') {
+        return false;
+    }
+
+    uint8_t h = (uint8_t)((s[0] - '0') * 10 + (s[1] - '0'));
+    uint8_t m = (uint8_t)((s[3] - '0') * 10 + (s[4] - '0'));
+    uint8_t sec = (uint8_t)((s[6] - '0') * 10 + (s[7] - '0'));
+    if (h >= 24U || m >= 60U || sec >= 60U) {
+        return false;
+    }
+
+    *hour = h;
+    *minute = m;
+    *second = sec;
+    return true;
+}
+
 static bool handle_sched_command(const char *payload)
 {
     if (strcmp(payload, "NONE") == 0) {
@@ -102,12 +131,21 @@ bool AppProtocol_ProcessLine(const char *line,
     if (strncmp(line, "TIME|", 5) == 0) {
         uint8_t hour = 0U;
         uint8_t minute = 0U;
-        if (strlen(line) != 10U || !parse_hhmm(line + 5, &hour, &minute)) {
+        uint8_t second = 0U;
+        size_t line_length = strlen(line);
+        bool valid_time = false;
+        if (line_length == 10U) {
+            valid_time = parse_hhmm(line + 5, &hour, &minute);
+        } else if (line_length == 13U) {
+            valid_time = parse_hhmmss(line + 5, &hour, &minute, &second);
+        }
+        if (!valid_time) {
             return false;
         }
         if (inputs != NULL) {
             inputs->hour = hour;
             inputs->minute = minute;
+            inputs->second = second;
         }
         return true;
     }
