@@ -9,7 +9,7 @@
 
 ## 1. STM32 → ESP32-S3 (NodeMCU) (Status & Events)
 
-Sent by the STM32 whenever a state/sensor value changes, or in response to `SYNC`.
+Status and event lines are sent when values change or in response to `SYNC`. Command `ACK`/`NACK` responses are sent to the ESP32 and mirrored on STM32 USART2 debug output.
 
 | Message | Values | Meaning | Maps to Firebase (`STATION_01`) |
 | --- | --- | --- | --- |
@@ -17,6 +17,10 @@ Sent by the STM32 whenever a state/sensor value changes, or in response to `SYNC
 | `WATER\|<0\|1>` | `0` = low, `1` = OK | Ultrasonic water level status | `devices/STATION_01/water_ok` |
 | `FILL\|<0\|1>` | `0` = idle, `1` = filling | Pump/fill state (auto-resets to `0` when `water_ok` becomes `1`) | `devices/STATION_01/water_filling` |
 | `DOSE\|<status>\|<HH:MM>` | `TAKEN_ON_TIME` or `MISSED`, 24h time | Dose outcome for that scheduled slot (ESP32-S3 (NodeMCU) adds `date` & `actual_timestamp`) | `dose_logs/STATION_01/<id>` |
+| `ACK\|TIME\|<HH:MM:SS>` | Time accepted and written to RTC | Confirms successful time sync; also printed on STM32 USART2 debug output | — |
+| `ACK\|SCHED\|UPDATED` | Schedule accepted | Confirms the STM32 replaced its active schedules | — |
+| `NACK\|TIME\|<reason>` | `INVALID` or `RTC_WRITE_FAILED` | Time sync was rejected or failed | — |
+| `NACK\|SCHED\|INVALID` | Invalid schedule payload | Schedule was not changed | — |
 
 ### Examples (STM32 → ESP32-S3 (NodeMCU))
 ```text
@@ -28,6 +32,9 @@ WATER|0
 FILL|1
 WATER|1
 FILL|0
+ACK|TIME|19:59:42
+ACK|SCHED|UPDATED
+NACK|SCHED|INVALID
 ```
 
 ---
@@ -39,8 +46,8 @@ Sent by the ESP32-S3 (NodeMCU) when Firebase schedules/commands change or on rec
 | Message | Format | Meaning |
 | --- | --- | --- |
 | `FILL\|<0\|1>` | `FILL\|1` or `FILL\|0` | Enable or cancel water filling (ignored if `water_ok` is already `1`) |
-| `SCHED\|<list>` | Comma-separated `HH:MM` (max 8), or `SCHED\|NONE` | Replaces active enabled dose schedules on the STM32 |
-| `TIME\|<HH:MM:SS>` | 24h `HH:MM:SS` (e.g., `TIME\|08:00:42`) | Sets/syncs current time, including seconds (e.g., from NTP or for testing). Legacy `TIME\|HH:MM` is also accepted and sets seconds to `00`. |
+| `SCHED\|<list>` | Comma-separated `HH:MM` (max 8), or `SCHED\|NONE` | Replaces active enabled dose schedules on the STM32; replies `ACK\|SCHED\|UPDATED` when accepted |
+| `TIME\|<HH:MM:SS>` | 24h `HH:MM:SS` (e.g., `TIME\|08:00:42`) | Sets/syncs current time, including seconds (e.g., from NTP or for testing). Replies `ACK\|TIME\|<HH:MM:SS>` when set. Legacy `TIME\|HH:MM` is also accepted and sets seconds to `00`. |
 | `SYNC` | Literal `SYNC` | Requests STM32 to re-send current `STATE`, `WATER`, and `FILL` lines |
 
 ### Examples (ESP32-S3 (NodeMCU) → STM32)

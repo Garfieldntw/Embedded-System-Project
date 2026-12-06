@@ -1,5 +1,7 @@
 #include <WiFi.h>
 #include <SoftwareSerial.h>
+#include <esp32-hal-rgb-led.h>
+#include <esp_arduino_version.h>
 #include <time.h>
 #include <Firebase_ESP_Client.h>
 #include <addons/RTDBHelper.h>
@@ -12,6 +14,8 @@
 // ESP32-S3 SoftwareSerial: GPIO5 (RX) <- STM32 PA9 (TX), GPIO4 (TX) -> PA10 (RX)
 static constexpr int STM32_RX_PIN = 5;
 static constexpr int STM32_TX_PIN = 4;
+static constexpr int STM32_ALARM_INPUT_PIN = 17;
+static constexpr int ONBOARD_RGB_LED_PIN = 48;
 SoftwareSerial stmSerial;
 
 FirebaseData fbdo;
@@ -25,6 +29,29 @@ bool bootSynced = false;
 unsigned long lastHeartbeatMs = 0;
 unsigned long lastCommandPollMs = 0;
 unsigned long lastSchedPollMs = 0;
+static int lastAlarmInputState = -1;
+
+void setRgbLedColor(uint8_t redLevel, uint8_t greenLevel, uint8_t blueLevel) {
+#if ESP_ARDUINO_VERSION_MAJOR >= 3
+  rgbLedWrite(ONBOARD_RGB_LED_PIN, redLevel, greenLevel, blueLevel);
+#else
+  neopixelWrite(ONBOARD_RGB_LED_PIN, redLevel, greenLevel, blueLevel);
+#endif
+}
+
+void setAlarmIndicator(bool alarmActive) {
+  setRgbLedColor(alarmActive ? 32U : 0U, 0U, 0U);
+}
+
+void updateAlarmIndicatorFromSTM32() {
+  int inputState = digitalRead(STM32_ALARM_INPUT_PIN);
+  if (inputState == lastAlarmInputState) return;
+
+  lastAlarmInputState = inputState;
+  bool alarmActive = (inputState == HIGH);
+  setAlarmIndicator(alarmActive);
+  Serial.println(alarmActive ? "[ALARM LED] on" : "[ALARM LED] off");
+}
 
 // ================= 2. ฟังก์ชันจัดการเวลา (UTC+7) =================
 String getISOTimestamp() {
@@ -65,6 +92,21 @@ void sendToSTM32(const String& cmd) {
 
 // ================= 4. Upstream: STM32 -> Firebase =================
 void handleSTM32Line(const String& line) {
+  if (line.startsWith("ACK|TIME|")) {
+    Serial.print("[STM32 ACK] Time sync accepted: ");
+    Serial.println(line.substring(9));
+    return;
+  }
+  if (line == "ACK|SCHED|UPDATED") {
+    Serial.println("[STM32 ACK] Schedules updated");
+    return;
+  }
+  if (line.startsWith("NACK|")) {
+    Serial.print("[STM32 NACK] ");
+    Serial.println(line.substring(5));
+    return;
+  }
+
   Serial.print("[From STM32] ");
   Serial.println(line);
 
@@ -191,11 +233,15 @@ void pollFillCommand() {
 // ================= 6. Setup & Loop =================
 void setup() {
   Serial.begin(115200);
+  Serial.print("\x1b[2J\x1b[H");
+  pinMode(STM32_ALARM_INPUT_PIN, INPUT_PULLDOWN);
+  setAlarmIndicator(false);
   stmSerial.begin(9600, SWSERIAL_8N1, STM32_RX_PIN, STM32_TX_PIN);
 
   WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
   Serial.print("Connecting to Wi-Fi");
   while (WiFi.status() != WL_CONNECTED) {
+    updateAlarmIndicatorFromSTM32();
     delay(500);
     Serial.print(".");
   }
@@ -218,6 +264,7 @@ void setup() {
 }
 
 void loop() {
+  updateAlarmIndicatorFromSTM32();
   unsigned long nowMs = millis();
 
   // 1. ซิงก์ครั้งแรกหลังได้เวลา NTP และต่อ Firebase ติด

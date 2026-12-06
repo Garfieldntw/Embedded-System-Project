@@ -84,6 +84,13 @@ static void Debug_SendLine(const char *message)
     SendLine(&huart2, message);
 }
 
+static void Debug_ClearScreen(void)
+{
+    static const char clearSequence[] = "\x1b[2J\x1b[H";
+    HAL_UART_Transmit(&huart2, (uint8_t *)clearSequence,
+                      (uint16_t)(sizeof(clearSequence) - 1U), 100U);
+}
+
 static void Station_SendLine(const char *message)
 {
     SendLine(&huart1, message);
@@ -153,13 +160,29 @@ static void ProcessApplication(StationInputs_t *inputs)
 
         bool syncRequested = false;
         bool lineAccepted = AppProtocol_ProcessLine(line, inputs, &syncRequested);
-        if (lineAccepted) {
-            if (strncmp(line, "TIME|", 5) == 0) {
-                DS1302_SetTime(inputs->hour, inputs->minute, inputs->second);
+        bool timeCommand = strncmp(line, "TIME|", 5U) == 0;
+        bool scheduleCommand = strncmp(line, "SCHED|", 6U) == 0;
+
+        if (timeCommand) {
+            if (!lineAccepted) {
+                Station_SendLine("NACK|TIME|INVALID");
+            } else if (!DS1302_SetTime(inputs->hour, inputs->minute, inputs->second)) {
+                Station_SendLine("NACK|TIME|RTC_WRITE_FAILED");
+            } else {
+                snprintf(message, sizeof(message), "ACK|TIME|%02u:%02u:%02u",
+                         (unsigned int)inputs->hour,
+                         (unsigned int)inputs->minute,
+                         (unsigned int)inputs->second);
+                Station_SendLine(message);
             }
-            if (syncRequested) {
-                SendStatusSnapshot(inputs);
-            }
+        } else if (scheduleCommand) {
+            Station_SendLine(lineAccepted
+                ? "ACK|SCHED|UPDATED"
+                : "NACK|SCHED|INVALID");
+        }
+
+        if (lineAccepted && syncRequested) {
+            SendStatusSnapshot(inputs);
         }
     }
 
@@ -238,6 +261,7 @@ int main(void)
   /* Initialize all configured peripherals */
   MX_GPIO_Init();
   MX_USART2_UART_Init();
+  Debug_ClearScreen();
   MX_USART1_UART_Init();
   MX_TIM2_Init();
   /* USER CODE BEGIN 2 */
@@ -266,7 +290,6 @@ int main(void)
     /* USER CODE END WHILE */
 
     /* USER CODE BEGIN 3 */
-    ProcessApplication(&inputs);
 
 //    static uint32_t lastHcsr04ReadMs = 0U;
 //    if ((HAL_GetTick() - lastHcsr04ReadMs) >= 500U) {
@@ -285,10 +308,11 @@ int main(void)
 //      Debug_SendLine(message);
 //    }
 
-    if ((uint32_t)(HAL_GetTick() - lastRtcReportMs) >= 1000U) {
-      lastRtcReportMs = HAL_GetTick();
-      SendRTCTimeReport();
-    }
+    // if ((uint32_t)(HAL_GetTick() - lastRtcReportMs) >= 1000U) {
+    //   lastRtcReportMs = HAL_GetTick();
+    //   SendRTCTimeReport();
+    // }
+    ProcessApplication(&inputs);
 
     bool alarmDue = (AppState_GetState() == STATE_ALARM_DUE);
     bool waterFilling = AppState_IsWaterFilling();

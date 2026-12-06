@@ -41,6 +41,10 @@ Based on [Hardware.ioc](../Hardware/Hardware.ioc) (`STM32F411RETx`, `84 MHz` sys
 | Active Buzzer | `PA8` | `D7` | `GPIO_Output` (Low) | `BUZZER` |
 | Water Pump / Filling LED | `PB10` | `D6` | `GPIO_Output` (Low) | `WATER_PUMP` |
 
+### ESP32-S3 Alarm Indicator
+
+Connect STM32 `PB4` (`ALARM_LED`, Nucleo Arduino `D5`) to ESP32-S3 `GPIO17`, and connect the boards' grounds together. On the YD-ESP32-23, the onboard RGB LED is driven on `GPIO48`. Both boards use 3.3 V logic; do not connect 5 V to the ESP32 GPIO. If the LED still does not respond, check whether the board's `RGB` solder jumper is open before changing hardware.
+
 ---
 
 ## 3. Timer Setup in CubeMX (1 MHz Microsecond Counter)
