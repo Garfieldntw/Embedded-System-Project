@@ -1,13 +1,13 @@
-# STM32 ↔ NodeMCU (`USART1`) Serial Protocol
+# STM32 ↔ ESP32-S3 (NodeMCU) (`USART1`) Serial Protocol
 
-- **Interface:** `USART1` (`PA9` TX / `PA10` RX on STM32 ↔ `D7` / `D8` on NodeMCU ESP8266)
-- **Serial settings:** `115200` baud, 8 data bits, no parity, 1 stop bit (`8N1`)
+- **Interface:** `USART1` (`PA9` TX / `PA10` RX on STM32 ↔ GPIO5 RX / GPIO4 TX on ESP32-S3 (NodeMCU))
+- **Serial settings:** `9600` baud, 8 data bits, no parity, 1 stop bit (`8N1`)
 - **Framing:** Plain ASCII text, one command per line terminated by `\n` (`\r\n` accepted on receive)
 - **Field separator:** `|`
 
 ---
 
-## 1. STM32 → NodeMCU (Status & Events)
+## 1. STM32 → ESP32-S3 (NodeMCU) (Status & Events)
 
 Sent by the STM32 whenever a state/sensor value changes, or in response to `SYNC`.
 
@@ -16,9 +16,9 @@ Sent by the STM32 whenever a state/sensor value changes, or in response to `SYNC
 | `STATE\|<state>` | `IDLE`, `ALARM_DUE`, `CONFIRMED`, `MISSED` | Current station state | `devices/STATION_01/alarm_state` |
 | `WATER\|<0\|1>` | `0` = low, `1` = OK | Ultrasonic water level status | `devices/STATION_01/water_ok` |
 | `FILL\|<0\|1>` | `0` = idle, `1` = filling | Pump/fill state (auto-resets to `0` when `water_ok` becomes `1`) | `devices/STATION_01/water_filling` |
-| `DOSE\|<status>\|<HH:MM>` | `TAKEN_ON_TIME` or `MISSED`, 24h time | Dose outcome for that scheduled slot (NodeMCU adds `date` & `actual_timestamp`) | `dose_logs/STATION_01/<id>` |
+| `DOSE\|<status>\|<HH:MM>` | `TAKEN_ON_TIME` or `MISSED`, 24h time | Dose outcome for that scheduled slot (ESP32-S3 (NodeMCU) adds `date` & `actual_timestamp`) | `dose_logs/STATION_01/<id>` |
 
-### Examples (STM32 → NodeMCU)
+### Examples (STM32 → ESP32-S3 (NodeMCU))
 ```text
 STATE|ALARM_DUE
 DOSE|TAKEN_ON_TIME|08:00
@@ -32,9 +32,9 @@ FILL|0
 
 ---
 
-## 2. NodeMCU → STM32 (Commands & Sync)
+## 2. ESP32-S3 (NodeMCU) → STM32 (Commands & Sync)
 
-Sent by the NodeMCU when Firebase schedules/commands change or on reconnect.
+Sent by the ESP32-S3 (NodeMCU) when Firebase schedules/commands change or on reconnect.
 
 | Message | Format | Meaning |
 | --- | --- | --- |
@@ -43,7 +43,7 @@ Sent by the NodeMCU when Firebase schedules/commands change or on reconnect.
 | `TIME\|<HH:MM>` | 24h `HH:MM` (e.g., `TIME\|08:00`) | Sets/syncs current time (e.g., from NTP or for testing) |
 | `SYNC` | Literal `SYNC` | Requests STM32 to re-send current `STATE`, `WATER`, and `FILL` lines |
 
-### Examples (NodeMCU → STM32)
+### Examples (ESP32-S3 (NodeMCU) → STM32)
 ```text
 SCHED|08:00,20:00
 SCHED|NONE
@@ -55,7 +55,7 @@ SYNC
 
 ---
 
-## 3. Notes for NodeMCU & Web Dashboard Alignment
+## 3. Notes for ESP32-S3 (NodeMCU) & Web Dashboard Alignment
 - **Schedules:** Send only `enabled == true` schedules from `schedules/STATION_01` in `SCHED|...`. When all schedules are disabled or deleted, send `SCHED|NONE`.
-- **Water filling:** Dashboard writes `devices/STATION_01/water_filling = true`. NodeMCU forwards `FILL|1` to STM32. When HC-SR04 detects `water_ok == true`, STM32 stops filling and sends `WATER|1` followed by `FILL|0` so NodeMCU updates Firebase back to `water_filling: false`.
-- **Dose timestamps:** STM32 does not track calendar dates (`YYYY-MM-DD`); NodeMCU attaches `date` and `actual_timestamp` (ISO 8601) when writing `DOSE|...` to `dose_logs/STATION_01`.
+- **Water filling:** Dashboard writes `devices/STATION_01/water_filling = true`. ESP32-S3 (NodeMCU) forwards `FILL|1` to STM32. When HC-SR04 detects `water_ok == true`, STM32 stops filling and sends `WATER|1` followed by `FILL|0` so ESP32-S3 (NodeMCU) updates Firebase back to `water_filling: false`.
+- **Dose timestamps:** STM32 does not track calendar dates (`YYYY-MM-DD`); ESP32-S3 (NodeMCU) attaches `date` and `actual_timestamp` (ISO 8601) when writing `DOSE|...` to `dose_logs/STATION_01`.

@@ -9,7 +9,7 @@ Based on [Hardware.ioc](../Hardware/Hardware.ioc) (`STM32F411RETx`, `84 MHz` sys
 | Pin | Arduino Header | Function | Notes |
 | --- | --- | --- | --- |
 | `PA2` / `PA3` | — | `USART2` TX / RX | ST-LINK VCP debug (`115200`) |
-| `PA9` / `PA10` | `D8` / `D2` | `USART1` TX / RX | NodeMCU ESP8266 (`115200`) |
+| `PA9` / `PA10` | `D8` / `D2` | `USART1` TX / RX | ESP32-S3 (NodeMCU): GPIO5 RX / GPIO4 TX (`9600`) |
 | `PA5` | `D13` | `LD2` | Refill-needed LED |
 | `PC13` | — | `B1` (`EXTI13`) | Dose confirmation button |
 | `PA13` / `PA14` / `PB3` | — | `SWDIO` / `SWCLK` / `SWO` | ST-LINK programmer/debugger |
