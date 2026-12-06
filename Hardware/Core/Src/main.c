@@ -36,7 +36,7 @@
 
 /* Private define ------------------------------------------------------------*/
 /* USER CODE BEGIN PD */
-#define CALIBRATE_ULTRASONIC 0
+#define CALIBRATE_ULTRASONIC 1 /* Set to 1 to enter calibration mode*/
 #define RTC_POLL_MS     500U
 #define WATER_OK_MAX_CM  10U /*test max*/
 /* USER CODE END PD */
@@ -83,6 +83,31 @@ static void Debug_SendLine(const char *message)
 {
     SendLine(&huart2, message);
 }
+
+#if CALIBRATE_ULTRASONIC
+static void UltrasonicCalibrationStep(void)
+{
+    static uint32_t lastHcsr04ReadMs = 0U;
+
+    if ((HAL_GetTick() - lastHcsr04ReadMs) < 100U) {
+        return;
+    }
+
+    uint16_t distanceCm;
+    char message[40];
+    lastHcsr04ReadMs = HAL_GetTick();
+
+    if (HCSR04_ReadDistanceCm(&distanceCm)) {
+        bool waterOk = (distanceCm <= WATER_OK_MAX_CM);
+        snprintf(message, sizeof(message), "HC-SR04: %u cm (water_ok=%u)",
+            (unsigned int)distanceCm, waterOk ? 1U : 0U);
+    } else {
+        snprintf(message, sizeof(message), "HC-SR04: no echo");
+    }
+
+    Debug_SendLine(message);
+}
+#endif
 
 static void Debug_ClearScreen(void)
 {
@@ -262,10 +287,15 @@ int main(void)
   MX_GPIO_Init();
   MX_USART2_UART_Init();
   Debug_ClearScreen();
+#if !CALIBRATE_ULTRASONIC
   MX_USART1_UART_Init();
+#endif
   MX_TIM2_Init();
   /* USER CODE BEGIN 2 */
   HAL_TIM_Base_Start(&htim2);
+#if CALIBRATE_ULTRASONIC
+  HCSR04_Init(&htim2);
+#else
   DS1302_Init(&htim2);
   SendRTCTimeReport();
   HCSR04_Init(&htim2);
@@ -281,6 +311,7 @@ int main(void)
   static uint32_t lastBeepMs = 0U;
 
   DS1302_GetTime(&inputs.hour, &inputs.minute, &inputs.second);
+#endif
   /* USER CODE END 2 */
 
   /* Infinite loop */
@@ -291,23 +322,9 @@ int main(void)
 
     /* USER CODE BEGIN 3 */
 
-//    static uint32_t lastHcsr04ReadMs = 0U;
-//    if ((HAL_GetTick() - lastHcsr04ReadMs) >= 500U) {
-//      uint16_t distanceCm;
-//      char message[40];
-//
-//      lastHcsr04ReadMs = HAL_GetTick();
-//      if (HCSR04_ReadDistanceCm(&distanceCm)) {
-//        inputs.water_ok = (distanceCm <= WATER_OK_MAX_CM);
-//        snprintf(message, sizeof(message), "HC-SR04: %u cm (water_ok=%u)",
-//            (unsigned int)distanceCm, inputs.water_ok ? 1U : 0U);
-//      } else {
-//        inputs.water_ok = false;
-//        snprintf(message, sizeof(message), "HC-SR04: no echo");
-//      }
-//      Debug_SendLine(message);
-//    }
-
+#if CALIBRATE_ULTRASONIC
+    UltrasonicCalibrationStep();
+#else
     // if ((uint32_t)(HAL_GetTick() - lastRtcReportMs) >= 1000U) {
     //   lastRtcReportMs = HAL_GetTick();
     //   SendRTCTimeReport();
@@ -332,6 +349,7 @@ int main(void)
         waterFilling ? GPIO_PIN_SET : GPIO_PIN_RESET);
     HAL_GPIO_WritePin(LD2_GPIO_Port, LD2_Pin,
         waterFilling ? GPIO_PIN_SET : GPIO_PIN_RESET);
+#endif
   }
   /* USER CODE END 3 */
 }
