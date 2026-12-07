@@ -182,6 +182,22 @@ function renderDevice() {
     filling.textContent = device.water_filling ? "Filling…" : "Idle";
     filling.className = device.water_filling ? "sub-value filling" : "sub-value";
   }
+
+  renderFillButton();
+}
+
+let fillPending = false; // true while the Firebase write is in flight
+
+function renderFillButton() {
+  const btn = $("fillWaterBtn");
+  let reason = "";
+  if (!svc) reason = "Not connected to Firebase";
+  else if (!isDeviceOnline()) reason = "Station is offline";
+  else if (state.device?.water_filling === true) reason = "Refill in progress";
+  else if (fillPending) reason = "Sending…";
+
+  btn.disabled = reason !== "";
+  btn.title = reason || "Start refilling the water tank";
 }
 
 function renderCountdown() {
@@ -468,12 +484,32 @@ async function handleDeleteSchedule(id, time) {
 }
 
 // ==========================================
-// 6. INITIALIZATION & REAL-TIME LISTENERS
+// 6. DEVICE ACTIONS
+// ==========================================
+async function handleFillWater() {
+  if (!requireService()) return;
+  fillPending = true;
+  renderFillButton();
+  try {
+    await svc.requestWaterFill();
+    showToast("Refill requested");
+  } catch (err) {
+    console.error(err);
+    showToast("Failed to request refill");
+  } finally {
+    fillPending = false;
+    renderFillButton();
+  }
+}
+
+// ==========================================
+// 7. INITIALIZATION & REAL-TIME LISTENERS
 // ==========================================
 async function init() {
   $("deviceIdText").textContent = DEVICE_ID;
   $("scheduleForm").addEventListener("submit", handleAddSchedule);
   $("searchInput").addEventListener("input", renderLogs);
+  $("fillWaterBtn").addEventListener("click", handleFillWater);
 
   renderDevice();
   renderSchedules();

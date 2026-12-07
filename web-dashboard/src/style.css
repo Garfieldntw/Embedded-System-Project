@@ -245,6 +245,26 @@ body {
 .sub-value.alarm { color: var(--rose); animation: pulseAnim 1s infinite; }
 .sub-value.filling { color: var(--sky); }
 
+.btn-fill {
+  margin-top: 0.45rem;
+  width: 100%;
+  padding: 0.4rem 0.5rem;
+  background: var(--sky);
+  color: #fff;
+  font: inherit;
+  font-size: 0.78rem;
+  font-weight: 600;
+  border: none;
+  border-radius: 6px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.3rem;
+}
+.btn-fill:hover:not(:disabled) { background: #0369a1; }
+.btn-fill:disabled { background: var(--border); color: var(--slate-muted); cursor: not-allowed; }
+
 /* Next Dose Countdown */
 .countdown-card {
   padding: 0;
