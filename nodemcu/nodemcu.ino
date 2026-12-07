@@ -25,10 +25,13 @@ FirebaseAuth auth;
 String rxBuffer = "";
 String lastSchedCmd = "";
 bool bootSynced = false;
+bool scheduleSyncPending = false;
+bool timeSyncPending = false;
 
 unsigned long lastHeartbeatMs = 0;
 unsigned long lastCommandPollMs = 0;
 unsigned long lastSchedPollMs = 0;
+unsigned long lastScheduleSyncAttemptMs = 0;
 static int lastAlarmInputState = -1;
 
 void setRgbLedColor(uint8_t redLevel, uint8_t greenLevel, uint8_t blueLevel) {
@@ -90,6 +93,8 @@ void sendToSTM32(const String& cmd) {
   Serial.println(cmd);
 }
 
+bool syncSchedulesFromFirebase(bool forceSend);
+
 // ================= 4. Upstream: STM32 -> Firebase =================
 void handleSTM32Line(const String& line) {
   if (line.startsWith("ACK|TIME|")) {
@@ -99,6 +104,22 @@ void handleSTM32Line(const String& line) {
   }
   if (line == "ACK|SCHED|UPDATED") {
     Serial.println("[STM32 ACK] Schedules updated");
+    return;
+  }
+  if (line == "GET|TIME") {
+    Serial.println("[STM32] Time sync requested");
+    if (time(nullptr) > 100000) {
+      sendToSTM32("TIME|" + getLocalHHMMSS());
+      timeSyncPending = false;
+    } else {
+      timeSyncPending = true;
+    }
+    return;
+  }
+  if (line == "GET|SCHED") {
+    Serial.println("[STM32] Schedule sync requested");
+    scheduleSyncPending = !syncSchedulesFromFirebase(true);
+    lastScheduleSyncAttemptMs = millis();
     return;
   }
   if (line.startsWith("NACK|")) {
@@ -163,8 +184,8 @@ void sendHeartbeat() {
 }
 
 // ================= 5. Downstream: Firebase -> STM32 =================
-void syncSchedulesFromFirebase(bool forceSend) {
-  if (!Firebase.ready()) return;
+bool syncSchedulesFromFirebase(bool forceSend) {
+  if (!Firebase.ready()) return false;
 
   if (Firebase.RTDB.getJSON(&fbdo, "schedules/" DEVICE_ID)) {
     FirebaseJson& json = fbdo.jsonObject();
@@ -217,7 +238,9 @@ void syncSchedulesFromFirebase(bool forceSend) {
       lastSchedCmd = cmd;
       sendToSTM32(cmd);
     }
+    return true;
   }
+  return false;
 }
 
 void pollFillCommand() {
@@ -270,6 +293,7 @@ void loop() {
   // 1. ซิงก์ครั้งแรกหลังได้เวลา NTP และต่อ Firebase ติด
   if (!bootSynced && Firebase.ready() && time(nullptr) > 100000) {
     sendToSTM32("TIME|" + getLocalHHMMSS());
+    timeSyncPending = false;
     delay(200);
     syncSchedulesFromFirebase(true);
     delay(200);
@@ -290,6 +314,17 @@ void loop() {
     } else {
       rxBuffer += c;
     }
+  }
+
+  if (timeSyncPending && time(nullptr) > 100000) {
+    sendToSTM32("TIME|" + getLocalHHMMSS());
+    timeSyncPending = false;
+  }
+
+  if (scheduleSyncPending &&
+      millis() - lastScheduleSyncAttemptMs >= 2000UL) {
+    lastScheduleSyncAttemptMs = millis();
+    scheduleSyncPending = !syncSchedulesFromFirebase(true);
   }
 
   // 3. งานตามรอบเวลา (Heartbeat 30s, เช็กปุ่มเติมน้ำ 2s, เช็กตารางยา 5s)

@@ -35,10 +35,13 @@
 
 | Firebase Trigger / Path | Action on ESP32-S3 (NodeMCU) | UART Sent to STM32 |
 | :--- | :--- | :--- |
-| Boot / Wi-Fi reconnect | Sync NTP time (UTC+7), read `schedules/STATION_01`, then request state | 1. `TIME\|HH:MM`<br>2. `SCHED\|08:00,20:00` (or `SCHED\|NONE`)<br>3. `SYNC` |
+| ESP32-S3 boot | Sync NTP time (UTC+7), read `schedules/STATION_01`, then request state | 1. `TIME\|HH:MM:SS`<br>2. `SCHED\|08:00,20:00` (or `SCHED\|NONE`)<br>3. `SYNC` |
+| STM32 startup/reset request (`GET\|TIME`) | Return current NTP time; defer the reply until NTP is valid | `TIME\|HH:MM:SS` |
+| STM32 startup/reset request (`GET\|SCHED`) | Force-read the current Firebase schedule, even if it has not changed; defer and retry the Firebase read if it is unavailable | `SCHED\|...` |
 | Change under `schedules/STATION_01` | Filter `enabled == true`, sort ascending (`HH:MM`), cap at max 8 items | `SCHED\|08:00,20:00` (or `SCHED\|NONE` if 0 enabled) |
 | `commands/STATION_01/fill` becomes `true` | Trigger water fill on STM32, then immediately reset `commands/STATION_01/fill` to `false` | `FILL\|1` |
 
 ### Critical Downstream Rules
 * **Max 8 Schedules:** STM32 rejects the entire `SCHED|` line if more than 8 times are sent. ESP32-S3 (NodeMCU) should defensively cap at 8 enabled times even though the web service also enforces this limit.
+* **Startup recovery:** The STM32 sends `GET|TIME` and `GET|SCHED` once when it starts or resets. The ESP32-S3 defers the time reply until NTP is valid, resends the latest schedule even when unchanged, and retains that request while Firebase is unavailable; STM32 does not poll or retry.
 * **Command vs Status Separation:** Never listen to `devices/STATION_01/water_filling` as a command. Only listen to `commands/STATION_01/fill`, send `FILL|1` to STM32, and reset `commands/STATION_01/fill` back to `false`.

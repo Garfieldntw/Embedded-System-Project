@@ -218,7 +218,7 @@ static void ProcessApplication(StationInputs_t *inputs)
     static bool lastWaterFilling = false;
     StationState_t currentState;
     DoseEvent_t doseEvent;
-    char message[40];
+    char message[80];
 
     if (esp_cmd_ready) {
         char line[sizeof(esp_cmd)];
@@ -243,9 +243,14 @@ static void ProcessApplication(StationInputs_t *inputs)
                 Station_SendLine(message);
             }
         } else if (scheduleCommand) {
-            Station_SendLine(lineAccepted
-                ? "ACK|SCHED|UPDATED"
-                : "NACK|SCHED|INVALID");
+            if (lineAccepted) {
+                snprintf(message, sizeof(message), "ACK|SCHED|UPDATED|%s",
+                         line + 6U);
+                Debug_SendLine(message);
+                SendLine(&huart1, "ACK|SCHED|UPDATED");
+            } else {
+                Station_SendLine("NACK|SCHED|INVALID");
+            }
         }
 
         if (lineAccepted && syncRequested) {
@@ -351,6 +356,9 @@ int main(void)
   static uint32_t lastBeepMs = 0U;
 
   DS1302_GetTime(&inputs.hour, &inputs.minute, &inputs.second);
+  Station_SendLine("GET|TIME");
+  HAL_Delay(200U);
+  Station_SendLine("GET|SCHED");
 #endif
   /* USER CODE END 2 */
 
