@@ -38,7 +38,7 @@
 /* USER CODE BEGIN PD */
 #define CALIBRATE_ULTRASONIC 0 /* Set to 1 to enter calibration mode*/
 #define RTC_POLL_MS     500U
-#define WATER_OK_MAX_CM  10U /*test max*/
+#define WATER_OK_MAX_CM  11U /*test max*/
 /* USER CODE END PD */
 
 /* Private macro -------------------------------------------------------------*/
