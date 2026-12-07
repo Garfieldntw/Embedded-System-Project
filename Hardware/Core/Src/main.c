@@ -42,7 +42,7 @@
 #define WATER_OK_CONFIRMATION_SAMPLES 9U
 #define ULTRASONIC_CALIBRATION_INTERVAL_MS 100U
 #define ULTRASONIC_FILL_INTERVAL_MS        300U
-#define ULTRASONIC_IDLE_INTERVAL_MS       1000U
+#define ULTRASONIC_IDLE_INTERVAL_MS        500U
 /* USER CODE END PD */
 
 /* Private macro -------------------------------------------------------------*/
