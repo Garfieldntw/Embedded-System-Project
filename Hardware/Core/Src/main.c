@@ -36,7 +36,7 @@
 
 /* Private define ------------------------------------------------------------*/
 /* USER CODE BEGIN PD */
-#define CALIBRATE_ULTRASONIC 1 /* Set to 1 to enter calibration mode*/
+#define CALIBRATE_ULTRASONIC 0 /* Set to 1 to enter calibration mode*/
 #define RTC_POLL_MS     500U
 #define WATER_OK_MAX_CM  10U /*test max*/
 /* USER CODE END PD */
@@ -84,30 +84,45 @@ static void Debug_SendLine(const char *message)
     SendLine(&huart2, message);
 }
 
-#if CALIBRATE_ULTRASONIC
-static void UltrasonicCalibrationStep(void)
+static void UltrasonicMonitorStep(uint32_t intervalMs, bool enabled,
+                                  StationInputs_t *inputs)
 {
-    static uint32_t lastHcsr04ReadMs = 0U;
+    static uint32_t lastReadMs = 0U;
+    static bool hasLastRead = false;
+    uint32_t nowMs;
 
-    if ((HAL_GetTick() - lastHcsr04ReadMs) < 100U) {
+    if (!enabled) {
+        hasLastRead = false;
         return;
     }
 
-    uint16_t distanceCm;
-    char message[40];
-    lastHcsr04ReadMs = HAL_GetTick();
+    nowMs = HAL_GetTick();
+    if (hasLastRead && (uint32_t)(nowMs - lastReadMs) < intervalMs) {
+        return;
+    }
 
-    if (HCSR04_ReadDistanceCm(&distanceCm)) {
-        bool waterOk = (distanceCm <= WATER_OK_MAX_CM);
-        snprintf(message, sizeof(message), "HC-SR04: %u cm (water_ok=%u)",
-            (unsigned int)distanceCm, waterOk ? 1U : 0U);
+    uint16_t distanceCentiCm;
+    char message[40];
+    lastReadMs = nowMs;
+    hasLastRead = true;
+
+    if (HCSR04_ReadDistanceCentiCm(&distanceCentiCm)) {
+        bool waterOk = (distanceCentiCm <= (WATER_OK_MAX_CM * 100U));
+        if (inputs != NULL) {
+            inputs->water_ok = waterOk;
+        }
+        snprintf(message, sizeof(message), "HC-SR04: %u.%02u cm (water_ok=%u)",
+            (unsigned int)(distanceCentiCm / 100U),
+            (unsigned int)(distanceCentiCm % 100U), waterOk ? 1U : 0U);
     } else {
+        if (inputs != NULL) {
+            inputs->water_ok = false;
+        }
         snprintf(message, sizeof(message), "HC-SR04: no echo");
     }
 
     Debug_SendLine(message);
 }
-#endif
 
 static void Debug_ClearScreen(void)
 {
@@ -293,12 +308,10 @@ int main(void)
   MX_TIM2_Init();
   /* USER CODE BEGIN 2 */
   HAL_TIM_Base_Start(&htim2);
-#if CALIBRATE_ULTRASONIC
   HCSR04_Init(&htim2);
-#else
+#if !CALIBRATE_ULTRASONIC
   DS1302_Init(&htim2);
   SendRTCTimeReport();
-  HCSR04_Init(&htim2);
   AppState_Init();
   HAL_UART_Receive_IT(&huart1, &rx1, 1);
   StationInputs_t inputs = {
@@ -323,13 +336,14 @@ int main(void)
     /* USER CODE BEGIN 3 */
 
 #if CALIBRATE_ULTRASONIC
-    UltrasonicCalibrationStep();
+    UltrasonicMonitorStep(100U, true, NULL);
 #else
     // if ((uint32_t)(HAL_GetTick() - lastRtcReportMs) >= 1000U) {
     //   lastRtcReportMs = HAL_GetTick();
     //   SendRTCTimeReport();
     // }
     ProcessApplication(&inputs);
+    UltrasonicMonitorStep(300U, AppState_IsWaterFilling(), &inputs);
 
     bool alarmDue = (AppState_GetState() == STATE_ALARM_DUE);
     bool waterFilling = AppState_IsWaterFilling();

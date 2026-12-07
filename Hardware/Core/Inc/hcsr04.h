@@ -17,6 +17,7 @@
 #endif
 
 void HCSR04_Init(TIM_HandleTypeDef *htim_us);
+bool HCSR04_ReadDistanceCentiCm(uint16_t *distance_centi_cm);
 bool HCSR04_ReadDistanceCm(uint16_t *distance_cm);
 bool HCSR04_IsWaterOk(uint16_t max_distance_cm);
 

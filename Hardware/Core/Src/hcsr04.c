@@ -18,9 +18,9 @@ void HCSR04_Init(TIM_HandleTypeDef *htim_us)
     HAL_GPIO_WritePin(HCSR04_TRIG_GPIO_Port, HCSR04_TRIG_Pin, GPIO_PIN_RESET);
 }
 
-bool HCSR04_ReadDistanceCm(uint16_t *distance_cm)
+bool HCSR04_ReadDistanceCentiCm(uint16_t *distance_centi_cm)
 {
-    if (s_htim == NULL || distance_cm == NULL) {
+    if (s_htim == NULL || distance_centi_cm == NULL) {
         return false;
     }
 
@@ -45,7 +45,20 @@ bool HCSR04_ReadDistanceCm(uint16_t *distance_cm)
     }
 
     uint32_t pulse_us = (uint32_t)(__HAL_TIM_GET_COUNTER(s_htim) - echo_start);
-    *distance_cm = (uint16_t)(pulse_us / 58U);
+    *distance_centi_cm = (uint16_t)((pulse_us * 100U) / 58U);
+    return true;
+}
+
+bool HCSR04_ReadDistanceCm(uint16_t *distance_cm)
+{
+    uint16_t distance_centi_cm;
+
+    if (distance_cm == NULL ||
+        !HCSR04_ReadDistanceCentiCm(&distance_centi_cm)) {
+        return false;
+    }
+
+    *distance_cm = (uint16_t)(distance_centi_cm / 100U);
     return true;
 }
 
