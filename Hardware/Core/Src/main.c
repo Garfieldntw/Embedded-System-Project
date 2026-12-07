@@ -39,6 +39,10 @@
 #define CALIBRATE_ULTRASONIC 0 /* Set to 1 to enter calibration mode*/
 #define RTC_POLL_MS     500U
 #define WATER_OK_MAX_CM  11U /*test max*/
+#define WATER_OK_CONFIRMATION_SAMPLES 9U
+#define ULTRASONIC_CALIBRATION_INTERVAL_MS 100U
+#define ULTRASONIC_FILL_INTERVAL_MS        300U
+#define ULTRASONIC_IDLE_INTERVAL_MS       1000U
 /* USER CODE END PD */
 
 /* Private macro -------------------------------------------------------------*/
@@ -84,17 +88,37 @@ static void Debug_SendLine(const char *message)
     SendLine(&huart2, message);
 }
 
-static void UltrasonicMonitorStep(uint32_t intervalMs, bool enabled,
+static bool UpdateWaterOkConfirmation(bool sampleValid, bool sampleWaterOk)
+{
+    static bool candidateWaterOk = false;
+    static uint8_t consecutiveSamples = 0U;
+    static bool confirmedWaterOk = false;
+
+    if (!sampleValid) {
+        consecutiveSamples = 0U;
+        return confirmedWaterOk;
+    }
+
+    if (consecutiveSamples == 0U || sampleWaterOk != candidateWaterOk) {
+        candidateWaterOk = sampleWaterOk;
+        consecutiveSamples = 1U;
+    } else if (consecutiveSamples < WATER_OK_CONFIRMATION_SAMPLES) {
+        consecutiveSamples++;
+    }
+
+    if (consecutiveSamples >= WATER_OK_CONFIRMATION_SAMPLES) {
+        confirmedWaterOk = candidateWaterOk;
+    }
+
+    return confirmedWaterOk;
+}
+
+static void UltrasonicMonitorStep(uint32_t intervalMs, bool reportDistance,
                                   StationInputs_t *inputs)
 {
     static uint32_t lastReadMs = 0U;
     static bool hasLastRead = false;
     uint32_t nowMs;
-
-    if (!enabled) {
-        hasLastRead = false;
-        return;
-    }
 
     nowMs = HAL_GetTick();
     if (hasLastRead && (uint32_t)(nowMs - lastReadMs) < intervalMs) {
@@ -102,26 +126,29 @@ static void UltrasonicMonitorStep(uint32_t intervalMs, bool enabled,
     }
 
     uint16_t distanceCentiCm;
-    char message[40];
     lastReadMs = nowMs;
     hasLastRead = true;
 
     if (HCSR04_ReadDistanceCentiCm(&distanceCentiCm)) {
-        bool waterOk = (distanceCentiCm <= (WATER_OK_MAX_CM * 100U));
+        bool rawWaterOk = (distanceCentiCm <= (WATER_OK_MAX_CM * 100U));
+        bool waterOk = UpdateWaterOkConfirmation(true, rawWaterOk);
         if (inputs != NULL) {
             inputs->water_ok = waterOk;
         }
-        snprintf(message, sizeof(message), "HC-SR04: %u.%02u cm (water_ok=%u)",
-            (unsigned int)(distanceCentiCm / 100U),
-            (unsigned int)(distanceCentiCm % 100U), waterOk ? 1U : 0U);
-    } else {
-        if (inputs != NULL) {
-            inputs->water_ok = false;
+        if (reportDistance) {
+            char message[40];
+            snprintf(message, sizeof(message), "HC-SR04: %u.%02u cm (water_ok=%u)",
+                (unsigned int)(distanceCentiCm / 100U),
+                (unsigned int)(distanceCentiCm % 100U), waterOk ? 1U : 0U);
+            Debug_SendLine(message);
         }
-        snprintf(message, sizeof(message), "HC-SR04: no echo");
+    } else {
+        bool waterOk = UpdateWaterOkConfirmation(false, false);
+        if (inputs != NULL) {
+            inputs->water_ok = waterOk;
+        }
+        Debug_SendLine("HC-SR04: no echo");
     }
-
-    Debug_SendLine(message);
 }
 
 static void Debug_ClearScreen(void)
@@ -336,17 +363,19 @@ int main(void)
     /* USER CODE BEGIN 3 */
 
 #if CALIBRATE_ULTRASONIC
-    UltrasonicMonitorStep(100U, true, NULL);
+    UltrasonicMonitorStep(ULTRASONIC_CALIBRATION_INTERVAL_MS, true, NULL);
 #else
     // if ((uint32_t)(HAL_GetTick() - lastRtcReportMs) >= 1000U) {
     //   lastRtcReportMs = HAL_GetTick();
     //   SendRTCTimeReport();
     // }
     ProcessApplication(&inputs);
-    UltrasonicMonitorStep(300U, AppState_IsWaterFilling(), &inputs);
+    bool waterFilling = AppState_IsWaterFilling();
+    UltrasonicMonitorStep(
+        waterFilling ? ULTRASONIC_FILL_INTERVAL_MS : ULTRASONIC_IDLE_INTERVAL_MS,
+        waterFilling, &inputs);
 
     bool alarmDue = (AppState_GetState() == STATE_ALARM_DUE);
-    bool waterFilling = AppState_IsWaterFilling();
 
     HAL_GPIO_WritePin(ALARM_LED_GPIO_Port, ALARM_LED_Pin,alarmDue ? GPIO_PIN_SET : GPIO_PIN_RESET);
 
