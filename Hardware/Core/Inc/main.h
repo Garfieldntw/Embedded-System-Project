@@ -60,18 +60,34 @@ void Error_Handler(void);
 #define B1_Pin GPIO_PIN_13
 #define B1_GPIO_Port GPIOC
 #define B1_EXTI_IRQn EXTI15_10_IRQn
+#define DS1302_DAT_Pin GPIO_PIN_0
+#define DS1302_DAT_GPIO_Port GPIOC
+#define DS1302_CLK_Pin GPIO_PIN_1
+#define DS1302_CLK_GPIO_Port GPIOC
+#define HCSR04_TRIG_Pin GPIO_PIN_0
+#define HCSR04_TRIG_GPIO_Port GPIOA
+#define HCSR04_ECHO_Pin GPIO_PIN_1
+#define HCSR04_ECHO_GPIO_Port GPIOA
 #define USART_TX_Pin GPIO_PIN_2
 #define USART_TX_GPIO_Port GPIOA
 #define USART_RX_Pin GPIO_PIN_3
 #define USART_RX_GPIO_Port GPIOA
 #define LD2_Pin GPIO_PIN_5
 #define LD2_GPIO_Port GPIOA
+#define DS1302_RST_Pin GPIO_PIN_0
+#define DS1302_RST_GPIO_Port GPIOB
+#define WATER_PUMP_Pin GPIO_PIN_10
+#define WATER_PUMP_GPIO_Port GPIOB
+#define BUZZER_Pin GPIO_PIN_8
+#define BUZZER_GPIO_Port GPIOA
 #define TMS_Pin GPIO_PIN_13
 #define TMS_GPIO_Port GPIOA
 #define TCK_Pin GPIO_PIN_14
 #define TCK_GPIO_Port GPIOA
 #define SWO_Pin GPIO_PIN_3
 #define SWO_GPIO_Port GPIOB
+#define ALARM_LED_Pin GPIO_PIN_4
+#define ALARM_LED_GPIO_Port GPIOB
 
 /* USER CODE BEGIN Private defines */
 
