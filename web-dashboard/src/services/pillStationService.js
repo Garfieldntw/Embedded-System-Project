@@ -13,6 +13,13 @@ export function subscribeDeviceStatus(callback) {
   });
 }
 
+// Ask the station to refill water. Firmware starts the pump when it sees
+// water_filling = true and sets it back to false when the refill is done.
+export async function requestWaterFill() {
+  const deviceRef = ref(db, `devices/${DEVICE_ID}`);
+  await update(deviceRef, { water_filling: true });
+}
+
 /* =========================================================
  * 2. SCHEDULE MANAGEMENT (Medication schedule CRUD)
  * ========================================================= */

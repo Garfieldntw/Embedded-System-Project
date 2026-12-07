@@ -1,2 +1,3 @@
 web-dashboard/.env
 node_modules/
+web-dashboard/dist/

@@ -28,7 +28,7 @@
       "log_01": {
         "date": "2026-11-27",
         "scheduled_time": "08:00",
-        "actual_timestamp": "2026-11-27T08:01:15Z",
+        "actual_timestamp": "2026-11-27T01:01:15Z",
         "status": "TAKEN_ON_TIME"
       },
       "log_02": {
