@@ -39,10 +39,10 @@
 #define CALIBRATE_ULTRASONIC 0 /* Set to 1 to enter calibration mode*/
 #define RTC_POLL_MS     500U
 #define WATER_OK_MAX_CM  11U /*test max*/
-#define WATER_OK_CONFIRMATION_SAMPLES 9U
+#define WATER_OK_CONFIRMATION_SAMPLES 10U
 #define ULTRASONIC_CALIBRATION_INTERVAL_MS 100U
 #define ULTRASONIC_FILL_INTERVAL_MS        300U
-#define ULTRASONIC_IDLE_INTERVAL_MS        500U
+#define ULTRASONIC_IDLE_INTERVAL_MS        1000U
 /* USER CODE END PD */
 
 /* Private macro -------------------------------------------------------------*/

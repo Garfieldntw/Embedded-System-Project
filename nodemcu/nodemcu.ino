@@ -187,6 +187,7 @@ void sendHeartbeat() {
 bool syncSchedulesFromFirebase(bool forceSend) {
   if (!Firebase.ready()) return false;
 
+  String cmd = "SCHED|";
   if (Firebase.RTDB.getJSON(&fbdo, "schedules/" DEVICE_ID)) {
     FirebaseJson& json = fbdo.jsonObject();
     String times[16];
@@ -224,7 +225,6 @@ bool syncSchedulesFromFirebase(bool forceSend) {
     // จำกัดสูงสุด 8 รายการตามกฎ STM32
     if (count > 8) count = 8;
 
-    String cmd = "SCHED|";
     if (count == 0) {
       cmd += "NONE";
     } else {
@@ -233,14 +233,22 @@ bool syncSchedulesFromFirebase(bool forceSend) {
         cmd += times[i];
       }
     }
-
-    if (forceSend || cmd != lastSchedCmd) {
-      lastSchedCmd = cmd;
-      sendToSTM32(cmd);
+  } else {
+    String error = fbdo.errorReason();
+    if (error == "path not exist") {
+      cmd += "NONE";
+    } else {
+      Serial.print("[Firebase] Schedule read failed: ");
+      Serial.println(error);
+      return false;
     }
-    return true;
   }
-  return false;
+
+  if (forceSend || cmd != lastSchedCmd) {
+    lastSchedCmd = cmd;
+    sendToSTM32(cmd);
+  }
+  return true;
 }
 
 void pollFillCommand() {
